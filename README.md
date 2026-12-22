@@ -35,6 +35,7 @@
 
 - **Screenshots with `F10`.** Freeze the screen, drag an area, click a window, or right-click for full screen.
 - **Screen recording with `F9`.** Pick audio, resolution, and 30/60 fps; record to H.264 + AAC MP4.
+- **Replay with `Alt+F8`.** Save the last 30 seconds of your primary display as an MP4.
 - **Quick editor.** Pen, arrow, rectangle, text, blur; move and resize the crop.
 - **Saves locally.** Clipboard or PNG/JPEG, recent captures with thumbnails, size totals, optional auto-delete.
 - **Tiny and quiet.** Direct2D panel, ~12 MB idle, 0% CPU. English (US) and Turkish with flag emoji.
@@ -64,6 +65,7 @@
 | Full screen, straight away | `Ctrl+F10` | Global |
 | Open panel | not set | Global; tray left-click also opens it |
 | Open recording bar / cancel or stop | `F9` | Global; pressing again cancels before Start or stops a recording |
+| Save the last 30 seconds | `Alt+F8` | Global while Replay is on |
 | Start recording | `Enter` | Recording bar (or click Start) |
 | Cancel / close recording popup | `Esc` | Recording bar |
 | Capture whole monitor | Right-click | Area selector |
@@ -76,6 +78,12 @@
 | Resize the crop | Drag the 8 handles | Quick editor |
 
 Global hotkeys can be changed or cleared in **Settings → Hotkeys**; assigning a key already in use swaps the two actions.
+
+**Replay**
+
+Replay is off by default. Turn it on in **Settings → Video → Replay**. While clipo is running, it buffers the primary display and the audio sources selected in the `F9` bar in memory. You can leave normal recording off.
+
+Press `Alt+F8` to save the last 30 seconds to `Videos\clipo` and add the clip to history. If fewer than 30 seconds are available, clipo saves what it has. Changing audio, resolution, frame rate, or cursor settings resets the buffer.
 
 **Defaults**
 

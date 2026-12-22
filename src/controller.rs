@@ -8,6 +8,7 @@ use windows::core::{PCWSTR, Result, w};
 
 use crate::app::{Command, WM_CLIPO};
 use crate::hotkeys::Hotkeys;
+use crate::record::replay;
 use crate::tray::Tray;
 use crate::{flow, i18n, panel, state, storage};
 
@@ -100,7 +101,6 @@ pub fn run() -> Result<()> {
         let limit = settings.history_limit.max(1) as usize;
         let history = storage::load_history(limit);
 
-        let bindings = bindings_for(&settings);
         let first_run = !settings.welcome_seen;
 
         state::init(hwnd, settings.clone(), history);
@@ -119,7 +119,8 @@ pub fn run() -> Result<()> {
                 return Err(error);
             }
         };
-        let mut hotkeys = Hotkeys::register(hwnd, &bindings);
+        let mut hotkeys = register_hotkeys(hwnd, &settings);
+        replay::sync();
 
         // Silent update checks in the background.
         crate::update::start_background(hwnd);
@@ -173,13 +174,14 @@ pub fn run() -> Result<()> {
                     Some(Command::EnableHotkeys) => {
                         trace("command: EnableHotkeys");
                         let settings = state::with(|s| s.settings.clone());
-                        hotkeys = Hotkeys::register(hwnd, &bindings_for(&settings));
+                        hotkeys = register_hotkeys(hwnd, &settings);
                     }
                     Some(Command::ReloadHotkeys) => {
                         trace("command: ReloadHotkeys");
                         hotkeys.unregister_all(hwnd);
                         let settings = state::with(|s| s.settings.clone());
-                        hotkeys = Hotkeys::register(hwnd, &bindings_for(&settings));
+                        hotkeys = register_hotkeys(hwnd, &settings);
+                        replay::sync();
                     }
                     Some(command) => dispatch(command),
                     None => trace(&format!("command: unknown {}", msg.wParam.0)),
@@ -192,13 +194,23 @@ pub fn run() -> Result<()> {
         }
 
         hotkeys.unregister_all(hwnd);
+        replay::shutdown();
         crate::snipping::shutdown();
         Ok(())
     }
 }
 
+fn register_hotkeys(hwnd: HWND, settings: &storage::Settings) -> Hotkeys {
+    let keys = Hotkeys::register(hwnd, &bindings_for(settings));
+    if settings.replay_enabled && !keys.bindings.iter().any(|key| key.command == Command::SaveReplay) {
+        replay::set_enabled(false);
+        crate::toast::show(crate::toast::Kind::Error, &i18n::t("toast.replay_key"), None);
+    }
+    keys
+}
+
 fn bindings_for(settings: &storage::Settings) -> Vec<(String, Command)> {
-    vec![
+    let mut bindings = vec![
         (settings.hotkeys.capture_area.clone(), Command::CaptureArea),
         (
             settings.hotkeys.capture_fullscreen.clone(),
@@ -206,7 +218,13 @@ fn bindings_for(settings: &storage::Settings) -> Vec<(String, Command)> {
         ),
         (settings.hotkeys.open_panel.clone(), Command::TogglePanel),
         (settings.hotkeys.record_area.clone(), Command::RecordArea),
-    ]
+    ];
+    let blocked = settings.disable_snipping_tool
+        && crate::hotkeys::parse(&settings.hotkeys.save_replay).is_some_and(|(_, key)| key == 0x2C);
+    if settings.replay_enabled && !blocked {
+        bindings.push((settings.hotkeys.save_replay.clone(), Command::SaveReplay));
+    }
+    bindings
 }
 
 pub(crate) fn trace(msg: &str) {
@@ -231,6 +249,8 @@ fn dispatch(command: Command) {
             panel::hide();
             crate::record::toggle();
         }
+        Command::SaveReplay => replay::save(),
+        Command::ReplayChanged => replay::poll(false),
         Command::UpdateChanged => {
             if let Some(notice) = crate::update::take_notice() {
                 match notice {
@@ -288,5 +308,27 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             }
             _ => DefWindowProcW(hwnd, msg, wparam, lparam),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn replay_shortcut_is_opt_in_and_rebindable() {
+        let mut settings = storage::Settings::default();
+        let key = |settings: &storage::Settings| {
+            bindings_for(settings).into_iter().find(|(_, cmd)| *cmd == Command::SaveReplay)
+        };
+        assert!(key(&settings).is_none());
+        settings.replay_enabled = true;
+        assert_eq!(key(&settings).unwrap().0, "Alt+F8");
+        settings.hotkeys.save_replay = "Ctrl+F7".into();
+        assert_eq!(key(&settings).unwrap().0, "Ctrl+F7");
+        settings.hotkeys.save_replay = "PrintScreen".into();
+        assert!(key(&settings).is_some());
+        settings.disable_snipping_tool = true;
+        assert!(key(&settings).is_none());
     }
 }

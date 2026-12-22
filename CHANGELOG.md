@@ -5,6 +5,13 @@ All notable changes to clipo are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org).
 
+## [Unreleased]
+
+### Added
+
+- **Replay.** Enable Replay in Settings → Video, then press `Alt+F8`
+  to save the last 30 seconds of the primary display and selected audio as an MP4.
+
 ## [0.5.4] - 2026-12-23
 
 ### Fixed

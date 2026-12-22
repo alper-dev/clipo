@@ -35,6 +35,7 @@
 
 - **`F10` ile ekran görüntüsü.** Ekranı dondurun; alan seçmek için sürükleyin, bir pencereye tıklayın ya da tam ekran için sağ tıklayın.
 - **`F9` ile ekran kaydı.** Ses, çözünürlük ve 30/60 fps seçin; H.264 + AAC MP4 olarak kaydedin.
+- **`Alt+F8` ile Replay.** Ana ekranın son 30 saniyesini tek tuşla MP4 olarak kaydedin.
 - **Hızlı düzenleyici.** Kalem, ok, dikdörtgen, metin ve bulanıklık; alanı taşıyın ve yeniden boyutlandırın.
 - **Yerel kayıt.** Panoya veya PNG/JPEG dosyasına kaydedin. Küçük resimli son yakalamalar, boyut toplamları ve isteğe bağlı otomatik silme.
 - **Küçük ve sessiz.** Direct2D panel, boşta yaklaşık 12 MB bellek, ~%0 CPU. Bayrak emojili İngilizce (ABD) ve Türkçe.
@@ -64,6 +65,7 @@
 | Tam ekran görüntüsü, doğrudan | `Ctrl+F10` | Global |
 | Paneli aç | Atanmadı | Global; sistem tepsisine sol tıklama da açar |
 | Kayıt çubuğunu aç / iptal et veya durdur | `F9` | Global; Başlat'tan önce tekrar basmak iptal eder, kayıt sırasında durdurur |
+| Son 30 saniyeyi kaydet | `Alt+F8` | Replay açıkken global |
 | Kaydı başlat | `Enter` | Kayıt çubuğu (veya Başlat'a tıklayın) |
 | İptal et / kayıt açılır penceresini kapat | `Esc` | Kayıt çubuğu |
 | Tüm monitörü yakala | Sağ tıklayın | Alan seçici |
@@ -76,6 +78,12 @@
 | Alanı boyutlandır | 8 tutamacı sürükleyin | Hızlı düzenleyici |
 
 Global kısayollar **Ayarlar → Kısayollar** bölümünden değiştirilebilir veya temizlenebilir; kullanımdaki bir tuşu atamak iki eylemin tuşlarını yer değiştirir.
+
+**Replay**
+
+Replay varsayılan olarak kapalıdır. **Ayarlar → Video → Replay** seçeneğini açın. clipo çalışırken ana ekranı ve `F9` çubuğunda seçtiğiniz ses kaynaklarını bellekte tutar. Normal kayıt başlatmanız gerekmez.
+
+`Alt+F8` son 30 saniyeyi `Videolar\clipo` klasörüne kaydeder ve geçmişe ekler. Henüz 30 saniye dolmadıysa o ana kadar biriken kısmı kaydeder. Ses, çözünürlük, kare hızı veya imleç ayarını değiştirdiğinizde arabellek sıfırlanır.
 
 **Varsayılanlar**
 

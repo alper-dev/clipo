@@ -120,7 +120,17 @@ fn is_clipo_file(path: &Path, pattern: &str, kind: MediaKind) -> bool {
     let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
     let p: Vec<char> = pattern.chars().collect();
     let s: Vec<char> = stem.chars().collect();
-    matches_at(&p, &s)
+    if matches_at(&p, &s) {
+        return true;
+    }
+    if kind != MediaKind::Recording {
+        return false;
+    }
+    let Some((base, number)) = stem.strip_suffix(')').and_then(|s| s.rsplit_once(" (")) else {
+        return false;
+    };
+    number.parse::<u32>().is_ok_and(|n| n >= 2 && n.to_string() == number)
+        && matches_at(&p, &base.chars().collect::<Vec<_>>())
 }
 
 /// Match a file stem against the name pattern. `{date}` is `YYYY-MM-DD`,
@@ -198,6 +208,19 @@ mod tests {
         assert!(is_clipo_file(vid, pattern, MediaKind::Recording));
         assert!(!is_clipo_file(vid, pattern, MediaKind::Image));
         assert!(!is_clipo_file(other, pattern, MediaKind::Recording));
+    }
+
+    #[test]
+    fn recognizes_only_numbered_recording_collisions() {
+        let pattern = "clipo_{date}_{time}";
+        let recording = |name: &str| is_clipo_file(Path::new(name), pattern, MediaKind::Recording);
+        assert!(recording("clipo_2026-12-15_18-06-42 (2).mp4"));
+        assert!(recording("clipo_2026-12-15_18-06-42 (10).mp4"));
+        assert!(!recording("holiday (2).mp4"));
+        assert!(!recording("clipo_2026-12-15_18-06-42 (1).mp4"));
+        assert!(!recording("clipo_2026-12-15_18-06-42 (02).mp4"));
+        assert!(!recording("clipo_2026-12-15_18-06-42 (copy).mp4"));
+        assert!(!is_clipo_file(Path::new("clipo_2026-12-15_18-06-42 (2).png"), pattern, MediaKind::Image));
     }
 
     #[test]
