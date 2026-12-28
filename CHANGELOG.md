@@ -7,11 +7,21 @@ and this project follows [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- **Replay.** Enable Replay in Settings → Video (or on the `F9` recording bar),
+  then press `Alt+F8` to save the last 30 seconds of the primary display and
+  selected audio as an MP4.
+
 ### Changed
 
 - **Installer update mode.** Setup detects an existing clipo installation and
   offers Update or Repair, updates it in place, keeps settings and history, and
   keeps the saved Start with Windows choice.
+- **Unique recording filenames on same-second collisions.** Recordings and
+  replays that land in the same second now append `(2)`, `(3)`, … instead of
+  overwriting an existing file, and auto-retention recognizes the numbered
+  names.
 
 ### Fixed
 

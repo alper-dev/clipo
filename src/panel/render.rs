@@ -217,7 +217,7 @@ type TextKey = (String, &'static str, u32, bool, bool, u32, u32);
 /// Decode the first video frame of an MP4 into top-down RGBA pixels for the
 /// history thumbnail. Uses Media Foundation's source reader so codecs stay
 /// the system's own.
-fn video_thumbnail_pixels(path: &str) -> Option<(u32, u32, Vec<u8>)> {
+pub(crate) fn video_thumbnail_pixels(path: &str) -> Option<(u32, u32, Vec<u8>)> {
     match video_thumbnail_inner(path) {
         Ok(pixels) => pixels,
         Err(error) => {

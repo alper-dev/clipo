@@ -54,6 +54,7 @@ pub struct HotkeyConfig {
     pub capture_fullscreen: String,
     pub open_panel: String,
     pub record_area: String,
+    pub save_replay: String,
 }
 
 impl HotkeyConfig {
@@ -67,6 +68,7 @@ impl HotkeyConfig {
             &mut self.capture_fullscreen,
             &mut self.open_panel,
             &mut self.record_area,
+            &mut self.save_replay,
         ] {
             let Some(key) = crate::hotkeys::parse(slot) else {
                 continue;
@@ -87,6 +89,7 @@ impl Default for HotkeyConfig {
             capture_fullscreen: "Ctrl+F10".into(),
             open_panel: "".into(),
             record_area: "F9".into(),
+            save_replay: "Alt+F8".into(),
         }
     }
 }
@@ -145,6 +148,7 @@ pub struct Settings {
     pub record_fps: u32,
     /// H.264 bitrate target: Low, Medium (default) or High.
     pub record_quality: VideoQuality,
+    pub replay_enabled: bool,
 
     pub hotkeys: HotkeyConfig,
 }
@@ -186,6 +190,7 @@ impl Default for Settings {
             record_height: 0,
             record_fps: 30,
             record_quality: VideoQuality::Medium,
+            replay_enabled: false,
 
             hotkeys: HotkeyConfig::default(),
         }
@@ -443,11 +448,21 @@ mod tests {
             capture_fullscreen: "Ctrl+F10".into(),
             open_panel: "F10".into(),
             record_area: "Ctrl+0x79".into(),
+            save_replay: "F10".into(),
         };
         keys.drop_duplicate_bindings();
         assert_eq!(keys.capture_area, "F10");
         assert_eq!(keys.capture_fullscreen, "Ctrl+F10");
         assert_eq!(keys.open_panel, "");
         assert_eq!(keys.record_area, "");
+        assert_eq!(keys.save_replay, "");
+    }
+
+    #[test]
+    fn old_settings_do_not_start_background_capture() {
+        let s: Settings = serde_json::from_str(r#"{"hotkeys":{"record_area":"F7"}}"#).unwrap();
+        assert!(!s.replay_enabled);
+        assert_eq!(s.hotkeys.record_area, "F7");
+        assert_eq!(s.hotkeys.save_replay, "Alt+F8");
     }
 }

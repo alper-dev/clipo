@@ -142,6 +142,7 @@ enum Bind {
     Fullscreen,
     Panel,
     Record,
+    Replay,
 }
 
 fn bind_value<'a>(hotkeys: &'a storage::HotkeyConfig, bind: Bind) -> &'a str {
@@ -150,6 +151,7 @@ fn bind_value<'a>(hotkeys: &'a storage::HotkeyConfig, bind: Bind) -> &'a str {
         Bind::Fullscreen => &hotkeys.capture_fullscreen,
         Bind::Panel => &hotkeys.open_panel,
         Bind::Record => &hotkeys.record_area,
+        Bind::Replay => &hotkeys.save_replay,
     }
 }
 
@@ -159,6 +161,7 @@ fn bind_slot<'a>(hotkeys: &'a mut storage::HotkeyConfig, bind: Bind) -> &'a mut 
         Bind::Fullscreen => &mut hotkeys.capture_fullscreen,
         Bind::Panel => &mut hotkeys.open_panel,
         Bind::Record => &mut hotkeys.record_area,
+        Bind::Replay => &mut hotkeys.save_replay,
     }
 }
 
@@ -168,7 +171,7 @@ fn bind_slot<'a>(hotkeys: &'a mut storage::HotkeyConfig, bind: Bind) -> &'a mut 
 fn assign_binding(bind: Bind, spec: String) {
     update(|s| {
         let previous = bind_value(&s.hotkeys, bind).to_string();
-        let conflict = [Bind::Area, Bind::Fullscreen, Bind::Panel, Bind::Record]
+        let conflict = [Bind::Area, Bind::Fullscreen, Bind::Panel, Bind::Record, Bind::Replay]
             .into_iter()
             .find(|&other| {
                 other != bind && hotkeys::same_binding(bind_value(&s.hotkeys, other), &spec)
@@ -234,10 +237,13 @@ enum Hit {
     BindFullscreen,
     BindPanel,
     BindRecord,
+    BindReplay,
+    ToggleReplay,
     ClearBindArea,
     ClearBindFullscreen,
     ClearBindPanel,
     ClearBindRecord,
+    ClearBindReplay,
     ResetHotkeys,
     ResetSettings,
     CheckUpdates,
@@ -1374,6 +1380,7 @@ fn action(hit: Hit) {
         Hit::ToggleCopy => update(|s| s.copy_to_clipboard = !s.copy_to_clipboard),
         Hit::ToggleSave => update(|s| s.save_to_file = !s.save_to_file),
         Hit::ToggleCursor => update(|s| s.include_cursor = !s.include_cursor),
+        Hit::ToggleReplay => crate::record::replay::toggle(),
         Hit::BlurPixelate => update(|s| s.blur_style = BlurStyle::Pixelate),
         Hit::BlurGaussian => update(|s| s.blur_style = BlurStyle::Gaussian),
         Hit::ToggleSound => update(|s| s.play_sound = !s.play_sound),
@@ -1400,9 +1407,18 @@ fn action(hit: Hit) {
         Hit::PatternPlain => update(|s| s.filename_pattern = "{date}_{time}".into()),
         Hit::FormatPng => update(|s| s.image_format = ImageFormat::Png),
         Hit::FormatJpeg => update(|s| s.image_format = ImageFormat::Jpeg),
-        Hit::QualityLow => update(|s| s.record_quality = VideoQuality::Low),
-        Hit::QualityMedium => update(|s| s.record_quality = VideoQuality::Medium),
-        Hit::QualityHigh => update(|s| s.record_quality = VideoQuality::High),
+        Hit::QualityLow => {
+            update(|s| s.record_quality = VideoQuality::Low);
+            crate::record::replay::sync();
+        }
+        Hit::QualityMedium => {
+            update(|s| s.record_quality = VideoQuality::Medium);
+            crate::record::replay::sync();
+        }
+        Hit::QualityHigh => {
+            update(|s| s.record_quality = VideoQuality::High);
+            crate::record::replay::sync();
+        }
         Hit::JpegQuality | Hit::GaussianDensity => {
             storage::save_settings(&state::with(|s| s.settings.clone()));
         }
@@ -1423,11 +1439,12 @@ fn action(hit: Hit) {
         }
         Hit::CtxCopy(index) => copy_recent(index),
         Hit::CtxDelete(index) => delete_recent(index),
-        Hit::BindArea | Hit::BindFullscreen | Hit::BindPanel | Hit::BindRecord => {
+        Hit::BindArea | Hit::BindFullscreen | Hit::BindPanel | Hit::BindRecord | Hit::BindReplay => {
             let bind = match hit {
                 Hit::BindArea => Bind::Area,
                 Hit::BindFullscreen => Bind::Fullscreen,
                 Hit::BindPanel => Bind::Panel,
+                Hit::BindReplay => Bind::Replay,
                 _ => Bind::Record,
             };
             set_listening(Some(bind));
@@ -1435,11 +1452,13 @@ fn action(hit: Hit) {
             // otherwise pressing F10 would fire the screenshot overlay.
             Command::DisableHotkeys.post(state::with(|s| s.controller));
         }
-        Hit::ClearBindArea | Hit::ClearBindFullscreen | Hit::ClearBindPanel | Hit::ClearBindRecord => {
+        Hit::ClearBindArea | Hit::ClearBindFullscreen | Hit::ClearBindPanel
+        | Hit::ClearBindRecord | Hit::ClearBindReplay => {
             let bind = match hit {
                 Hit::ClearBindArea => Bind::Area,
                 Hit::ClearBindFullscreen => Bind::Fullscreen,
                 Hit::ClearBindPanel => Bind::Panel,
+                Hit::ClearBindReplay => Bind::Replay,
                 _ => Bind::Record,
             };
             set_listening(None);
@@ -2722,8 +2741,10 @@ fn draw_settings(
 
     // -- video --------------------------------------------------------------
     y = section(ui, content, y, &i18n::t("settings.section.video"));
-    col = card(ui, content, y, &[54.0]);
-    let row = Rect::new(col.left, col.top, col.width(), 54.0);
+    col = card(ui, content, y, &[54.0, 54.0]);
+    let mut ry = col.top;
+
+    let row = Rect::new(col.left, ry, col.width(), 54.0);
     setting_row_reserved(
         ui,
         row,
@@ -2741,6 +2762,28 @@ fn draw_settings(
         choice,
         &model.labels[model.selected],
         open_select == Some(Select::Quality),
+    );
+    ry += 54.0;
+
+    let row = Rect::new(col.left, ry, col.width(), 54.0);
+    let mut hint = i18n::t("settings.replay.hint");
+    if !settings.hotkeys.save_replay.is_empty() {
+        hint = format!("{} · {hint}", hotkeys::display(&settings.hotkeys.save_replay));
+    }
+    setting_row_reserved(
+        ui,
+        row,
+        &i18n::t("settings.replay"),
+        Some(&hint),
+        false,
+        56.0,
+    );
+    ui.toggle(
+        Hit::ToggleReplay,
+        "h.replay",
+        "v.replay",
+        Rect::new(row.right - 46.0, row.top + 14.0, 46.0, 26.0),
+        settings.replay_enabled,
     );
     y = col.bottom + 18.0;
 
@@ -2805,7 +2848,7 @@ fn draw_settings(
 
     // -- shortcuts ----------------------------------------------------------
     y = section(ui, content, y, &i18n::t("settings.section.hotkeys"));
-    col = card(ui, content, y, &[50.0, 50.0, 50.0, 50.0, 46.0]);
+    col = card(ui, content, y, &[50.0, 50.0, 50.0, 50.0, 50.0, 46.0]);
     let mut ry = col.top;
 
     let binds = [
@@ -2844,6 +2887,15 @@ fn draw_settings(
             Bind::Record,
             "b.hk.record",
             "b.hk.clear_record",
+        ),
+        (
+            Hit::BindReplay,
+            Hit::ClearBindReplay,
+            "settings.hotkeys.save_replay",
+            settings.hotkeys.save_replay.clone(),
+            Bind::Replay,
+            "b.hk.replay",
+            "b.hk.clear_replay",
         ),
     ];
 

@@ -58,6 +58,7 @@ impl Hotkeys {
             };
             if let Err(error) = result {
                 crate::controller::trace(&format!("hotkey {spec} failed: {error:?}"));
+                continue;
             }
             hotkeys.bindings.push(Binding {
                 command: *command,
