@@ -28,6 +28,7 @@
   "panel.open_videos": "Recordings",
   "panel.menu_open": "Open",
   "panel.menu_copy": "Copy",
+  "panel.menu_copy_link": "Copy link",
   "panel.menu_upload": "Upload",
   "panel.menu_delete": "Delete",
   "toast.delete_failed": "Could not delete",

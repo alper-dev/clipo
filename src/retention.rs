@@ -224,6 +224,7 @@ mod tests {
             size_bytes: 1,
             kind: storage::HistoryKind::Screenshot,
             duration_secs: None,
+            uploaded_url: None,
         };
         let mut history = VecDeque::from([
             make(&present),

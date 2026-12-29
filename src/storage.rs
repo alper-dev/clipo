@@ -333,6 +333,9 @@ pub struct HistoryEntry {
     /// Length of a screen recording, missing for screenshots and old entries.
     #[serde(default)]
     pub duration_secs: Option<u32>,
+    /// Public upload URL when this screenshot was uploaded.
+    #[serde(default)]
+    pub uploaded_url: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]

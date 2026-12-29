@@ -237,6 +237,7 @@ enum Hit {
     RecentReveal(usize),
     CtxOpen(usize),
     CtxCopy(usize),
+    CtxCopyLink(usize),
     CtxUpload(usize),
     CtxDelete(usize),
     CtxPanel,
@@ -1048,10 +1049,16 @@ fn draw_select_menu(ui: &mut Ui<'_, Hit>, root: Rect, select: Select, anchor: Re
 }
 
 fn draw_recent_menu(ui: &mut Ui<'_, Hit>, root: Rect, menu: CtxMenu) {
-    let is_image = state::with(|s| {
+    let (is_image, uploaded) = state::with(|s| {
         s.history
             .get(menu.index)
-            .is_some_and(|e| e.kind == storage::HistoryKind::Screenshot)
+            .map(|e| {
+                (
+                    e.kind == storage::HistoryKind::Screenshot,
+                    e.uploaded_url.is_some(),
+                )
+            })
+            .unwrap_or((false, false))
     });
     let mut labels = vec![
         i18n::t("panel.menu_open"),
@@ -1059,8 +1066,13 @@ fn draw_recent_menu(ui: &mut Ui<'_, Hit>, root: Rect, menu: CtxMenu) {
     ];
     let mut hits = vec![Hit::CtxOpen(menu.index), Hit::CtxCopy(menu.index)];
     if is_image {
-        labels.push(i18n::t("panel.menu_upload"));
-        hits.push(Hit::CtxUpload(menu.index));
+        if uploaded {
+            labels.push(i18n::t("panel.menu_copy_link"));
+            hits.push(Hit::CtxCopyLink(menu.index));
+        } else {
+            labels.push(i18n::t("panel.menu_upload"));
+            hits.push(Hit::CtxUpload(menu.index));
+        }
     }
     labels.push(i18n::t("panel.menu_delete"));
     hits.push(Hit::CtxDelete(menu.index));
@@ -1137,7 +1149,11 @@ impl Panel {
         if self.ctx_menu.is_some() {
             if matches!(
                 hit,
-                Hit::CtxOpen(_) | Hit::CtxCopy(_) | Hit::CtxUpload(_) | Hit::CtxDelete(_)
+                Hit::CtxOpen(_)
+                    | Hit::CtxCopy(_)
+                    | Hit::CtxCopyLink(_)
+                    | Hit::CtxUpload(_)
+                    | Hit::CtxDelete(_)
             ) {
                 self.ctx_menu = None;
                 return Some(hit);
@@ -1542,6 +1558,7 @@ fn action(hit: Hit) {
             }
         }
         Hit::CtxCopy(index) => copy_recent(index),
+        Hit::CtxCopyLink(index) => copy_recent_link(index),
         Hit::CtxUpload(index) => upload_recent(index),
         Hit::CtxDelete(index) => delete_recent(index),
         Hit::BindArea | Hit::BindFullscreen | Hit::BindPanel | Hit::BindRecord => {
@@ -1668,6 +1685,29 @@ fn copy_recent(index: usize) {
         }
         Err(error) => {
             crate::controller::trace(&format!("panel: copy recent failed: {error:?}"));
+            crate::toast::show(
+                crate::toast::Kind::Error,
+                &i18n::t("toast.copy_failed"),
+                None,
+            );
+        }
+    }
+}
+
+fn copy_recent_link(index: usize) {
+    let Some(url) =
+        state::with(|s| s.history.get(index).and_then(|e| e.uploaded_url.clone()))
+    else {
+        return;
+    };
+    match crate::clipboard::copy_text(&url) {
+        Ok(()) => crate::toast::show(
+            crate::toast::Kind::Success,
+            &i18n::t("toast.uploaded"),
+            Some(&url),
+        ),
+        Err(error) => {
+            crate::controller::trace(&format!("panel: copy link failed: {error:?}"));
             crate::toast::show(
                 crate::toast::Kind::Error,
                 &i18n::t("toast.copy_failed"),

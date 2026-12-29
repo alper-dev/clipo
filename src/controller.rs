@@ -253,19 +253,25 @@ fn dispatch(command: Command) {
         Command::UploadDone => {
             for notice in crate::upload::take_notices() {
                 let site = crate::upload::site_label(notice.site);
+                let path = notice.path.clone();
                 match notice.url {
-                    Some(url) => match crate::clipboard::copy_text(&url) {
+                    Some(url) => {
+                        if let Some(path) = path.as_deref() {
+                            crate::upload::remember_upload(path, &url);
+                        }
+                        match crate::clipboard::copy_text(&url) {
                         Ok(()) => crate::toast::show(
                             crate::toast::Kind::Success,
                             &i18n::t("toast.uploaded"),
                             Some(&url),
                         ),
-                        Err(_) => crate::toast::show(
-                            crate::toast::Kind::Error,
-                            &i18n::t("toast.copy_failed"),
-                            None,
-                        ),
-                    },
+                            Err(_) => crate::toast::show(
+                                crate::toast::Kind::Error,
+                                &i18n::t("toast.copy_failed"),
+                                None,
+                            ),
+                        }
+                    }
                     None => crate::toast::show(
                         crate::toast::Kind::Error,
                         &i18n::t("toast.upload_failed"),

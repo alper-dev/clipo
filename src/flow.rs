@@ -48,7 +48,16 @@ fn upload_manual(frame: Frame) {
             s.settings.file_name(storage::chrono_like::Stamp::now()),
         )
     });
-    crate::upload::start_frame(frame, site, format, quality, filename, client_id, controller);
+    crate::upload::start_frame(
+        frame,
+        site,
+        format,
+        quality,
+        filename,
+        client_id,
+        None,
+        controller,
+    );
 }
 
 /// Copy and/or save according to settings, then update history.
@@ -114,6 +123,7 @@ pub fn deliver(frame: &Frame, _tag: &str) {
                 size_bytes: std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0),
                 kind: storage::HistoryKind::Screenshot,
                 duration_secs: None,
+                uploaded_url: None,
             };
             state::with(|s| {
                 s.history.push_front(entry);
@@ -144,6 +154,7 @@ pub fn deliver(frame: &Frame, _tag: &str) {
             jpeg_quality,
             filename,
             imgur_client_id,
+            saved_path.as_ref().map(|p| p.to_string_lossy().to_string()),
             controller,
         );
     }

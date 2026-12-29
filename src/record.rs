@@ -1039,6 +1039,7 @@ fn finish_recording(recording: Recording, silent: bool) {
                 size_bytes: info.size_bytes,
                 kind: storage::HistoryKind::Recording,
                 duration_secs: Some(info.duration_secs),
+                uploaded_url: None,
             };
             state::with(|s| {
                 s.history.push_front(entry);

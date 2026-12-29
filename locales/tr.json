@@ -28,6 +28,7 @@
   "panel.open_videos": "Kayıtlar",
   "panel.menu_open": "Aç",
   "panel.menu_copy": "Kopyala",
+  "panel.menu_copy_link": "Bağlantıyı kopyala",
   "panel.menu_upload": "Yükle",
   "panel.menu_delete": "Sil",
   "toast.delete_failed": "Silinemedi",

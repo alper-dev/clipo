@@ -29,6 +29,8 @@ const IMGUR_MAX_BYTES: usize = 20_000_000;
 pub struct UploadNotice {
     pub site: UploadSite,
     pub url: Option<String>,
+    /// History file to mark as uploaded when this was a screenshot file.
+    pub path: Option<String>,
 }
 
 static NOTICES: OnceLock<Mutex<VecDeque<UploadNotice>>> = OnceLock::new();
@@ -44,6 +46,26 @@ pub fn take_notices() -> Vec<UploadNotice> {
         .ok()
         .map(|mut q| q.drain(..).collect())
         .unwrap_or_default()
+}
+
+/// Remember the public link for a file in Recent, so it is not uploaded twice.
+pub fn remember_upload(path: &str, url: &str) {
+    let changed = crate::state::with(|s| {
+        let mut changed = false;
+        for entry in s.history.iter_mut() {
+            if entry.path == path && entry.uploaded_url.as_deref() != Some(url) {
+                entry.uploaded_url = Some(url.to_string());
+                changed = true;
+            }
+        }
+        if changed {
+            crate::storage::save_history(&s.history);
+        }
+        changed
+    });
+    if changed {
+        crate::panel::refresh();
+    }
 }
 
 /// Human name of a site, used in toasts.
@@ -64,6 +86,7 @@ pub fn start_frame(
     jpeg_quality: u8,
     filename: String,
     imgur_client_id: String,
+    history_path: Option<String>,
     controller: HWND,
 ) {
     let controller = controller.0 as isize;
@@ -71,13 +94,14 @@ pub fn start_frame(
         let result = encode_frame(&frame, format, jpeg_quality).and_then(|(bytes, mime)| {
             upload_image(site, &bytes, &filename, mime, &imgur_client_id)
         });
-        finish(controller, site, result);
+        finish(controller, site, result, history_path);
     });
 }
 
 /// Upload an existing screenshot file on a worker thread.
 pub fn start_file(path: String, site: UploadSite, imgur_client_id: String, controller: HWND) {
     let controller = controller.0 as isize;
+    let history_path = Some(path.clone());
     std::thread::spawn(move || {
         let filename = std::path::Path::new(&path)
             .file_name()
@@ -95,11 +119,16 @@ pub fn start_file(path: String, site: UploadSite, imgur_client_id: String, contr
         let result = std::fs::read(&path)
             .map_err(|e| format!("read failed: {e}"))
             .and_then(|bytes| upload_image(site, &bytes, &filename, mime, &imgur_client_id));
-        finish(controller, site, result);
+        finish(controller, site, result, history_path);
     });
 }
 
-fn finish(controller: isize, site: UploadSite, result: Result<String, String>) {
+fn finish(
+    controller: isize,
+    site: UploadSite,
+    result: Result<String, String>,
+    path: Option<String>,
+) {
     let url = match result {
         Ok(url) => {
             trace(&format!("upload: {site:?} ok: {url}"));
@@ -111,7 +140,7 @@ fn finish(controller: isize, site: UploadSite, result: Result<String, String>) {
         }
     };
     if let Ok(mut queue) = notice_slot().lock() {
-        queue.push_back(UploadNotice { site, url });
+        queue.push_back(UploadNotice { site, url, path });
     }
     unsafe {
         let controller = HWND(controller as *mut core::ffi::c_void);
