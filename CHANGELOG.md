@@ -10,6 +10,7 @@ and this project follows [Semantic Versioning](https://semver.org).
 ### Added
 
 - **Screenshot upload.** Settings → Upload picks Catbox, 0x0.st, ImgBB or Imgur. Auto upload is off by default; when on, every screenshot is uploaded and its public link is copied. The quick editor has an upload button and recent screenshots have Upload in the right-click menu; uploaded entries keep their link and switch to Copy link. Imgur uploads need an optional Client-ID. Images only for now.
+- **Recent menu icons.** Right-click menu entries for recent captures now have icons sized to match the text.
 
 ### Changed
 

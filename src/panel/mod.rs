@@ -1081,7 +1081,7 @@ fn draw_recent_menu(ui: &mut Ui<'_, Hit>, root: Rect, menu: CtxMenu) {
         .iter()
         .map(|label| ui.r.measure(label, &font, 1_000.0).0)
         .fold(0.0_f32, f32::max);
-    let menu_w = (max_label + 28.0).clamp(126.0, 180.0);
+    let menu_w = (max_label + 48.0).clamp(126.0, 190.0);
     let opt_h = 34.0;
     let pad = 4.0;
     let menu_h = labels.len() as f32 * opt_h + pad * 2.0;
@@ -1126,13 +1126,34 @@ fn draw_recent_menu(ui: &mut Ui<'_, Hit>, root: Rect, menu: CtxMenu) {
         } else {
             ui.p.text_muted.mix(ui.p.text, 0.45)
         };
+        let icon_name = match hits[index] {
+            Hit::CtxOpen(_) => "external-link",
+            Hit::CtxCopy(_) => "copy",
+            Hit::CtxCopyLink(_) => "link",
+            Hit::CtxUpload(_) => "upload",
+            Hit::CtxDelete(_) => "trash-2",
+            _ => "",
+        };
+        if !icon_name.is_empty() {
+            ui.r.icon(
+                icon_name,
+                Rect::new(
+                    row.left + 10.0,
+                    row.top + (row.height() - 14.0) / 2.0,
+                    14.0,
+                    14.0,
+                ),
+                12.0,
+                color,
+            );
+        }
         ui.r.text(
             label,
             font.clone(),
             Rect::new(
-                row.left + 12.0,
+                row.left + 32.0,
                 row.top + (row.height() - 18.0) / 2.0,
-                row.width() - 20.0,
+                row.width() - 42.0,
                 18.0,
             ),
             color,

@@ -67,6 +67,7 @@ ICONS = [
     "volume-2",
     "mic",
     "upload",
+    "link",
 ]
 
 
