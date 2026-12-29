@@ -37,6 +37,8 @@
 - **`F9` ile ekran kaydı.** Ses, çözünürlük ve 30/60 fps seçin; H.264 + AAC MP4 olarak kaydedin.
 - **Hızlı düzenleyici.** Kalem, ok, dikdörtgen, metin ve bulanıklık; alanı taşıyın ve yeniden boyutlandırın.
 - **Yerel kayıt.** Panoya veya PNG/JPEG dosyasına kaydedin. Küçük resimli son yakalamalar, boyut toplamları ve isteğe bağlı otomatik silme.
+- **Ekran görüntüsü paylaş.** Catbox, 0x0.st, ImgBB veya Imgur'a yükle ve bağlantıyı kopyala. Otomatik yükleme varsayılan olarak kapalıdır.
+- **Elle yükle.** Hızlı düzenleyicideki yükle düğmesini kullan ya da son ekran görüntüsüne sağ tıkla.
 - **Küçük ve sessiz.** Direct2D panel, boşta yaklaşık 12 MB bellek, ~%0 CPU. Bayrak emojili İngilizce (ABD) ve Türkçe.
 - **Basit kurulum.** Kullanıcı başına küçük kurulum, yönetici izni gerekmez, sessiz GitHub güncellemeleri.
 
@@ -92,6 +94,8 @@ Global kısayollar **Ayarlar → Kısayollar** bölümünden değiştirilebilir 
 | Deklanşör ses düzeyi | %25 |
 | Otomatik silme | açık (7 gün) |
 | Geçmiş sınırı | 100 |
+| Otomatik yükleme | kapalı (Catbox seçili) |
+| Yükleme sitesi | Catbox (0x0.st, ImgBB ve Imgur da var) |
 | Ayarlar | `%APPDATA%\clipo\settings.json` |
 | Geçmiş | `%APPDATA%\clipo\history.json` |
 
@@ -102,6 +106,7 @@ Global kısayollar **Ayarlar → Kısayollar** bölümünden değiştirilebilir 
 - clipo çalışırken Windows Ekran Alıntısı aracını devre dışı bırak
 - Panoya kopyala, dosyaya kaydet, ekran görüntüleri klasörü (salt okunur), dosya adı seçenekleri
 - Kayıt kalitesi (Düşük / Orta / Yüksek), Ayarlar → Video bölümünde
+- Ekran görüntülerini otomatik yükle (varsayılan kapalı), yükleme sitesi (Catbox, 0x0.st, ImgBB, Imgur), isteğe bağlı Imgur Client-ID
 - Bildirimler, ses düzeyi, geçmiş sınırı, otomatik silme
 - Ana sayfada klasör kısayolları ve Ayarlar'da Aç düğmeleri; kayıt cihazları, çözünürlük ve kare hızı `F9` çubuğunda seçilir ve hatırlanır
 - Güncelleme denetimi ve son denetim durumu; onay isteyerek sıfırlama
@@ -138,6 +143,7 @@ Kurulum dosyası kendini `uninstall.exe` kaldırma programı olarak kopyalar. Uy
 - **Kayıt:** İmlecin altındaki monitörün tamamı H.264 + AAC MP4 olarak kaydedilir. `F9` üzerindeki canlı karartma ve üst çubuk yakalamaya dahil edilmez; kenarlıksız yakalamayı destekleyen Windows 11 sürümlerinde sistemin yakalama kenarlığı da kapatılır. Kareler Media Foundation üzerinden GPU'da kalır, CPU karelerinde donanım dönüşümü ve yazılım kodlama yedekleri vardır. Kayıtlar fare imlecini her zaman içerir. Windows Graphics Capture başlatılamazsa kayıt, fare imlecini DXGI işaretçi verisinden çizerek DXGI Desktop Duplication'a, ardından aynı CPU kodlama yedekleriyle GDI karelerine geçer. WASAPI mikrofon ve sistem sesi geri döngüsü tek bir 48 kHz stereo AAC parçasında birleştirilir.
 - **Hızlı düzenleyici:** Ekran dışı arka tampon üzerinde Win32 + GDI, piksel başına kenar yumuşatmalı çizimler.
 - **Panel ve kayıt çubuğu:** Piksel başına alfalı, katmanlı pencerede Direct2D; DirectWrite metinleri için paketlenmiş Outfit ve dil menüsü için küçük bir Twemoji bayrak alt kümesi.
+- **Yükleme:** WinHTTP çok parçalı yüklemeler arka planda çalışır ve doğrudan bağlantıyı panoya kopyalar. Catbox ve 0x0.st anahtarsız API kullanır; ImgBB anonim web formunu kullanır; Imgur için Ayarlar bölümünde Client-ID gerekir. Yüklemeler herkese açıktır ve 0x0.st bağlantıları dosya boyutuna göre süresi dolar. Şimdilik yalnızca görseller.
 - **Kurulum ve güncellemeler:** Kullanıcı başına kuran ve kendini kaldırma programı olarak kopyalayan ayrı, küçük bir Rust exe'sidir. WinHTTP, başlangıçta ve 6 saatte bir GitHub Releases'i denetler; kurulu kopyalar kaldırma programını ve Uygulamalar ve özelliklerdeki sürümü de günceller.
 - **Tanılama:** sürüm derlemesi, uygulama sürümü, işletim sistemi, CPU, bellek, GPU ve ekran bilgileriyle başlayan zaman damgalı bir günlüğü `%TEMP%\clipo-trace.log` dosyasına yazar.
 

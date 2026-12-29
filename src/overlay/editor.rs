@@ -116,8 +116,10 @@ pub struct Editor {
     pub space: bool,
     /// The tick was pressed: accept on release, like a normal button.
     pub confirm_armed: bool,
-    /// Hover fade per toolbar item: 5 tools, 5 colours, confirm.
-    pub hover: [f32; 11],
+    /// The upload button was pressed: upload on release, like the tick.
+    pub upload_armed: bool,
+    /// Hover fade per toolbar item: 5 tools, 5 colours, upload, confirm.
+    pub hover: [f32; 12],
     pub hover_target: Option<usize>,
     pub hover_tick: Instant,
 }
@@ -170,7 +172,8 @@ impl Editor {
             grab_start: (0, 0),
             space: false,
             confirm_armed: false,
-            hover: [0.0; 11],
+            upload_armed: false,
+            hover: [0.0; 12],
             hover_target: None,
             hover_tick: Instant::now(),
         };
@@ -843,11 +846,16 @@ pub struct Layout {
     pub bar: RECT,
     pub tools: [(Tool, RECT); 5],
     pub colors: [RECT; 5],
+    pub upload: RECT,
     pub confirm: RECT,
     /// No side of the selection has room for the bar. The editor is skipped
     /// in that case, so nothing is drawn over the image.
     pub collapsed: bool,
 }
+
+/// Hover / hit index of the upload button and the confirm tick.
+pub const UPLOAD_ITEM: usize = 10;
+pub const CONFIRM_ITEM: usize = 11;
 
 
 pub fn layout(selection: RectI, scale: f32, monitor: RectI) -> Layout {
@@ -860,12 +868,12 @@ pub fn layout(selection: RectI, scale: f32, monitor: RectI) -> Layout {
     let section = px(10.0);
     let spacing = px(10.0);
 
-    // Horizontal bar: tools, colours, confirm in one row.
-    let h_width = pad * 2 + button * 6 + gap * 4 + section * 2 + dot * 5 + dot_gap * 4;
+    // Horizontal bar: tools, colours, upload, confirm in one row.
+    let h_width = pad * 2 + button * 7 + gap * 5 + section * 2 + dot * 5 + dot_gap * 4;
     let h_height = pad * 2 + button;
     // Vertical bar: one column, used beside the selection.
     let v_width = pad * 2 + button;
-    let v_height = pad * 2 + button * 6 + gap * 4 + section * 2 + dot * 5 + dot_gap * 4;
+    let v_height = pad * 2 + button * 7 + gap * 5 + section * 2 + dot * 5 + dot_gap * 4;
 
     let centered_left = |width: i32| {
         let low = monitor.x + px(4.0);
@@ -935,6 +943,7 @@ pub fn layout(selection: RectI, scale: f32, monitor: RectI) -> Layout {
 
     let mut tools = [(Tool::Pen, RECT::default()); 5];
     let mut colors = [RECT::default(); 5];
+    let upload;
     let confirm;
 
     if vertical {
@@ -965,6 +974,13 @@ pub fn layout(selection: RectI, scale: f32, monitor: RectI) -> Layout {
         }
 
         y += section - dot_gap;
+        upload = RECT {
+            left: left + pad,
+            top: y,
+            right: left + pad + button,
+            bottom: y + button,
+        };
+        y += button + gap;
         confirm = RECT {
             left: left + pad,
             top: y,
@@ -1000,6 +1016,13 @@ pub fn layout(selection: RectI, scale: f32, monitor: RectI) -> Layout {
         }
 
         x += section - dot_gap;
+        upload = RECT {
+            left: x,
+            top: row,
+            right: x + button,
+            bottom: row + button,
+        };
+        x += button + gap;
         confirm = RECT {
             left: x,
             top: row,
@@ -1012,6 +1035,7 @@ pub fn layout(selection: RectI, scale: f32, monitor: RectI) -> Layout {
         bar,
         tools,
         colors,
+        upload,
         confirm,
         collapsed,
     }
@@ -1020,6 +1044,7 @@ pub fn layout(selection: RectI, scale: f32, monitor: RectI) -> Layout {
 pub enum ToolbarHit {
     Tool(Tool),
     Color(u32),
+    Upload,
     Confirm,
 }
 
@@ -1035,6 +1060,9 @@ pub fn hit_test(layout: &Layout, x: i32, y: i32) -> Option<ToolbarHit> {
             return Some(ToolbarHit::Color(swatch));
         }
     }
+    if inside(&layout.upload) {
+        return Some(ToolbarHit::Upload);
+    }
     if inside(&layout.confirm) {
         return Some(ToolbarHit::Confirm);
     }
@@ -1047,7 +1075,7 @@ pub fn pointer_over(layout: &Layout, x: i32, y: i32) -> bool {
     inside(&layout.bar)
 }
 
-/// Toolbar item under the pointer: 0..4 tools, 5..9 colours, 10 confirm.
+/// Toolbar item under the pointer: 0..4 tools, 5..9 colours, 10 upload, 11 confirm.
 pub fn item_at(layout: &Layout, x: i32, y: i32) -> Option<usize> {
     let inside = |r: &RECT| x >= r.left && x < r.right && y >= r.top && y < r.bottom;
     for (i, (_, rect)) in layout.tools.iter().enumerate() {
@@ -1060,8 +1088,11 @@ pub fn item_at(layout: &Layout, x: i32, y: i32) -> Option<usize> {
             return Some(5 + i);
         }
     }
+    if inside(&layout.upload) {
+        return Some(UPLOAD_ITEM);
+    }
     if inside(&layout.confirm) {
-        return Some(10);
+        return Some(CONFIRM_ITEM);
     }
     None
 }
@@ -1084,7 +1115,7 @@ pub fn draw_toolbar(
     layout: &Layout,
     tool: Tool,
     color: u32,
-    hover: &[f32; 11],
+    hover: &[f32; 12],
     icon: &gdi::Text,
 ) {
     let p = crate::panel::palette().bar();
@@ -1183,7 +1214,32 @@ pub fn draw_toolbar(
         surface.fill_round_aa(*rect, swatch, cycle / 2.0);
     }
 
-    let confirm_hover = hover[10];
+    let upload_hover = hover[UPLOAD_ITEM];
+    if upload_hover > 0.01 {
+        let r = (layout.upload.right - layout.upload.left) as f32 / 2.0;
+        surface.fill_round_aa(layout.upload, mix(bar, hover_bg, upload_hover), r);
+    }
+    if let Some(glyph) = crate::icons::glyph("upload") {
+        let text = glyph.to_string();
+        let (w, h) = icon.measure(dc, &text);
+        let x = layout.upload.left + ((layout.upload.right - layout.upload.left) - w) / 2;
+        let y = layout.upload.top + ((layout.upload.bottom - layout.upload.top) - h) / 2;
+        let ink = mix(confirm_icon, confirm_icon_hover, upload_hover);
+        icon.draw(
+            dc,
+            &text,
+            RECT {
+                left: x,
+                top: y,
+                right: x + w,
+                bottom: y + h,
+            },
+            ink,
+            false,
+        );
+    }
+
+    let confirm_hover = hover[CONFIRM_ITEM];
     if confirm_hover > 0.01 {
         let r = (layout.confirm.right - layout.confirm.left) as f32 / 2.0;
         surface.fill_round_aa(

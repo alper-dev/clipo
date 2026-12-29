@@ -19,6 +19,7 @@ use crate::capture::Frame;
 
 const CF_DIBV5: u32 = 17;
 const CF_HDROP: u32 = 15;
+const CF_UNICODETEXT: u32 = 13;
 
 fn alloc_and_copy(bytes: &[u8]) -> Option<HANDLE> {
     unsafe {
@@ -154,6 +155,27 @@ pub fn decode_image_file(path: &str) -> Result<Frame> {
 
 pub fn copy_image(frame: &Frame) -> Result<()> {
     put_clipboard_formats(Some(frame), None)
+}
+
+/// Put plain text on the clipboard, such as an uploaded screenshot URL.
+pub fn copy_text(text: &str) -> Result<()> {
+    let mut wide: Vec<u16> = text.encode_utf16().collect();
+    wide.push(0);
+    let bytes = unsafe {
+        std::slice::from_raw_parts(wide.as_ptr() as *const u8, wide.len() * 2)
+    };
+    unsafe {
+        OpenClipboard(Some(HWND::default()))?;
+        let result = (|| -> Result<()> {
+            EmptyClipboard()?;
+            if let Some(handle) = alloc_and_copy(bytes) {
+                SetClipboardData(CF_UNICODETEXT, Some(handle))?;
+            }
+            Ok(())
+        })();
+        let _ = CloseClipboard();
+        result
+    }
 }
 
 /// Put a saved file on the clipboard as a file drop.

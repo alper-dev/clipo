@@ -29,9 +29,26 @@ pub fn capture_fullscreen() {
 
 /// Area capture through the frozen-screen selector.
 pub fn capture_area() {
-    if let Some(frame) = crate::overlay::select_area() {
-        deliver(&frame, "area");
+    if let Some(output) = crate::overlay::select_area() {
+        match output {
+            crate::overlay::AreaOutput::Deliver(frame) => deliver(&frame, "area"),
+            crate::overlay::AreaOutput::Upload(frame) => upload_manual(frame),
+        }
     }
+}
+
+fn upload_manual(frame: Frame) {
+    let controller = state::with(|s| s.controller);
+    let (site, client_id, format, quality, filename) = state::with(|s| {
+        (
+            s.settings.upload_site,
+            s.settings.imgur_client_id.clone(),
+            s.settings.image_format,
+            s.settings.jpeg_quality,
+            s.settings.file_name(storage::chrono_like::Stamp::now()),
+        )
+    });
+    crate::upload::start_frame(frame, site, format, quality, filename, client_id, controller);
 }
 
 /// Copy and/or save according to settings, then update history.
@@ -39,11 +56,25 @@ pub fn deliver(frame: &Frame, _tag: &str) {
     // The click belongs to the moment of capture, not to the copy/save work.
     crate::sound::play_shutter();
 
-    let (copy, save, limit) = state::with(|s| {
+    let (
+        copy,
+        save,
+        limit,
+        auto_upload,
+        upload_site,
+        imgur_client_id,
+        image_format,
+        jpeg_quality,
+    ) = state::with(|s| {
         (
             s.settings.copy_to_clipboard,
             s.settings.save_to_file,
             s.settings.history_limit as usize,
+            s.settings.auto_upload,
+            s.settings.upload_site,
+            s.settings.imgur_client_id.clone(),
+            s.settings.image_format,
+            s.settings.jpeg_quality,
         )
     });
 
@@ -99,6 +130,24 @@ pub fn deliver(frame: &Frame, _tag: &str) {
         }
     }
 
+    if auto_upload {
+        let controller = state::with(|s| s.controller);
+        let filename = state::with(|s| s.settings.file_name(storage::chrono_like::Stamp::now()));
+        crate::upload::start_frame(
+            Frame {
+                width: frame.width,
+                height: frame.height,
+                bgra: frame.bgra.clone(),
+            },
+            upload_site,
+            image_format,
+            jpeg_quality,
+            filename,
+            imgur_client_id,
+            controller,
+        );
+    }
+
     // One toast for the outcome, whichever combination is enabled. A failure
     // already reported itself above, so it is not repeated here.
     let detail = saved_path.as_ref().and_then(|path| {
@@ -119,7 +168,7 @@ pub fn deliver(frame: &Frame, _tag: &str) {
         (false, false) => {
             // Both destinations are off, so say that instead of doing nothing
             // silently. If one of them was on, it failed and already spoke.
-            if !copy && !save {
+            if !copy && !save && !auto_upload {
                 crate::toast::show(
                     crate::toast::Kind::Info,
                     &i18n::t("toast.nowhere"),

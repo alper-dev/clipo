@@ -10,7 +10,7 @@ contributions are focused, tested and kind to the size and speed of the app.
 - Keep it fast and quiet. The overlay must open instantly, the idle process
   should stay around 12 MB of RAM and near 0% CPU, and the release exe should
   stay around 1–2 MB.
-- Everything is local. No accounts, no cloud, no telemetry.
+- Local by default. The app sends nothing unless the user enables uploads or clicks Upload; uploaded screenshots go directly to the selected public host. No clipo account, server or telemetry.
 - Support Windows 10 version 1803 and later and Windows 11. Windows Graphics
   Capture monitor capture needs Windows 10 version 1903 or later; older builds
   use the capture fallbacks.
@@ -83,6 +83,7 @@ windows.
   `src\fonts.rs`). The language menu uses a tiny Twemoji Mozilla color subset
   for the US and Turkish flag emoji.
 - Toasts draw with the panel's renderer (`src\toast.rs`).
+- Screenshot uploads live in `src\upload.rs`: WinHTTP multipart calls run on worker threads and return through `Command::UploadDone`. Catbox and 0x0.st are keyless APIs, ImgBB uses its anonymous web form, and Imgur uses an optional Client-ID. Only images are uploaded.
 - The installer crate (`installer\`) is one binary that installs and copies
   itself as the uninstaller. It embeds `target\release\clipo.exe` at build time.
 

@@ -51,6 +51,7 @@ pub fn glyph(name: &str) -> Option<char> {
     "play" => 0xE13C,
     "volume-2" => 0xE1AB,
     "mic" => 0xE118,
+    "upload" => 0xE19E,
         _ => return None,
     };
     char::from_u32(cp)

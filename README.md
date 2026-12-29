@@ -37,6 +37,8 @@
 - **Screen recording with `F9`.** Pick audio, resolution, and 30/60 fps; record to H.264 + AAC MP4.
 - **Quick editor.** Pen, arrow, rectangle, text, blur; move and resize the crop.
 - **Saves locally.** Clipboard or PNG/JPEG, recent captures with thumbnails, size totals, optional auto-delete.
+- **Share screenshots.** Upload to Catbox, 0x0.st, ImgBB or Imgur and copy the link. Auto upload is off by default.
+- **Manual upload.** Use the upload button in the quick editor or right-click a recent screenshot.
 - **Tiny and quiet.** Direct2D panel, ~12 MB idle, 0% CPU. English (US) and Turkish with flag emoji.
 - **Simple setup.** Small per-user installer, no admin, silent GitHub updates.
 
@@ -92,6 +94,8 @@ Global hotkeys can be changed or cleared in **Settings → Hotkeys**; assigning 
 | Shutter sound volume | 25% |
 | Auto-delete | on (7 days) |
 | History limit | 100 |
+| Auto upload | off (Catbox selected) |
+| Upload site | Catbox (0x0.st, ImgBB, Imgur also available) |
 | Settings | `%APPDATA%\clipo\settings.json` |
 | History | `%APPDATA%\clipo\history.json` |
 
@@ -102,6 +106,7 @@ Global hotkeys can be changed or cleared in **Settings → Hotkeys**; assigning 
 - Disable Windows Snipping Tool while clipo runs
 - Copy to clipboard, save to file, screenshots folder (read-only), filename presets
 - Recording quality (Low / Medium / High) in Settings → Video
+- Auto upload screenshots (off by default), upload site (Catbox, 0x0.st, ImgBB, Imgur), optional Imgur Client-ID
 - Notifications, sound volume, history limit, auto-delete
 - Folder shortcuts on Home and Open buttons in Settings; recording devices, resolution and frame rate are picked in the `F9` bar and remembered
 - Update check and last-check status; reset with confirmation
@@ -138,6 +143,7 @@ Dev helpers in `scripts\` launch the release build and capture UI screenshots in
 - **Recording:** full monitor under the cursor to H.264 + AAC MP4. The live dim veil and top bar on `F9` are excluded from the capture; the system capture border is turned off on Windows 11 builds that support borderless capture. Frames stay on the GPU through Media Foundation, with hardware CPU-frame and software fallbacks. Recordings always include the mouse cursor. If Windows Graphics Capture cannot start, recording falls back to DXGI Desktop Duplication with the cursor drawn from its pointer data, then GDI frames with the same CPU encoding fallbacks. WASAPI microphone and system loopback mix into one 48 kHz stereo AAC track.
 - **Quick editor:** Win32 + GDI on an offscreen back buffer, with anti-aliased per-pixel strokes.
 - **Panel and recording bar:** Direct2D on a per-pixel alpha layered window; DirectWrite text with bundled Outfit and a small Twemoji flag subset for the language menu.
+- **Upload:** WinHTTP multipart uploads run on worker threads and copy the direct link to the clipboard. Catbox and 0x0.st use keyless APIs; ImgBB uses its anonymous web form; Imgur needs a Client-ID from Settings. Uploads are public, and 0x0.st links expire by file size. Images only for now.
 - **Installer and updates:** a separate small Rust exe that installs per user and copies itself as the uninstaller. WinHTTP checks GitHub Releases at startup and every 6 hours; installed copies also refresh the uninstaller and Apps & Features version.
 - **Diagnostics:** the release build writes a timestamped trace to `%TEMP%\clipo-trace.log`, starting with the app version, OS, CPU, memory, GPU, and display details.
 

@@ -47,6 +47,20 @@ pub enum VideoQuality {
     High,
 }
 
+/// Where manual and automatic screenshot uploads go.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum UploadSite {
+    #[default]
+    #[serde(rename = "catbox")]
+    Catbox,
+    #[serde(rename = "0x0")]
+    ZeroXZero,
+    #[serde(rename = "imgbb")]
+    ImgBB,
+    #[serde(rename = "imgur")]
+    Imgur,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(default)]
 pub struct HotkeyConfig {
@@ -121,6 +135,13 @@ pub struct Settings {
     pub auto_delete: bool,
     pub retention_days: u32,
 
+    /// Upload every screenshot after capture and copy its link.
+    pub auto_upload: bool,
+    /// Site used for manual and automatic screenshot uploads.
+    pub upload_site: UploadSite,
+    /// Optional Imgur application id for anonymous uploads.
+    pub imgur_client_id: String,
+
     /// Turn off the Print Screen key launching Windows Snipping Tool.
     pub disable_snipping_tool: bool,
     pub play_sound: bool,
@@ -170,6 +191,10 @@ impl Default for Settings {
             gaussian_density: 50,
             auto_delete: true,
             retention_days: 7,
+
+            auto_upload: false,
+            upload_site: UploadSite::Catbox,
+            imgur_client_id: String::new(),
 
             disable_snipping_tool: false,
             play_sound: true,
@@ -405,6 +430,21 @@ mod tests {
         assert!(s.background.is_empty());
         assert!(!s.disable_snipping_tool);
         assert_eq!(s.record_quality, VideoQuality::Medium);
+    }
+
+    #[test]
+    fn upload_settings_default_to_off_and_catbox() {
+        let s = Settings::default();
+        assert!(!s.auto_upload);
+        assert_eq!(s.upload_site, UploadSite::Catbox);
+        assert!(s.imgur_client_id.is_empty());
+
+        let old: Settings = serde_json::from_str(r#"{"language":"en"}"#).unwrap();
+        assert!(!old.auto_upload);
+        assert_eq!(old.upload_site, UploadSite::Catbox);
+        let saved: Settings =
+            serde_json::from_str(r#"{"upload_site":"0x0"}"#).unwrap();
+        assert_eq!(saved.upload_site, UploadSite::ZeroXZero);
     }
 
     #[test]

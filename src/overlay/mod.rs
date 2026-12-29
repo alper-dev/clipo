@@ -25,6 +25,14 @@ use crate::{i18n, panel, state};
 
 const CLASS: PCWSTR = w!("clipo.overlay");
 
+/// What the area selector hands back to the capture flow.
+pub enum AreaOutput {
+    /// Normal capture: copy and/or save the screenshot.
+    Deliver(Frame),
+    /// The quick editor's upload button was pressed.
+    Upload(Frame),
+}
+
 /// Timer that advances the quick editor's toolbar hover fades.
 const TIMER_HOVER: usize = 1;
 
@@ -55,6 +63,7 @@ struct Session {
     dragging: bool,
     done: bool,
     result: Option<RectI>,
+    upload: bool,
     /// Top-level window rectangles, sampled before the overlays appeared.
     window_rects: Vec<RectI>,
     hint_monitor: usize,
@@ -83,7 +92,7 @@ impl Session {
 }
 
 /// Show the selector and return the chosen pixels.
-pub fn select_area() -> Option<Frame> {
+pub fn select_area() -> Option<AreaOutput> {
     let monitors = monitor::enumerate();
     if monitors.is_empty() {
         return None;
@@ -155,6 +164,7 @@ pub fn select_area() -> Option<Frame> {
             dragging: false,
             done: false,
             result: None,
+            upload: false,
             window_rects,
             hint_monitor,
             hint_scale,
@@ -226,10 +236,19 @@ pub fn select_area() -> Option<Frame> {
     // An annotation canvas already holds exactly the pixels to hand back, with
     // the drawing baked in.
     if let Some(editor) = session.editor {
-        return session.result.map(|_| editor.to_frame());
+        if session.result.is_some() {
+            let frame = editor.to_frame();
+            return Some(if session.upload {
+                AreaOutput::Upload(frame)
+            } else {
+                AreaOutput::Deliver(frame)
+            });
+        }
+        return None;
     }
     let rect = session.result?;
-    capture::stitch(&rect, &session.monitors, &session.frames)
+    let frame = capture::stitch(&rect, &session.monitors, &session.frames)?;
+    Some(AreaOutput::Deliver(frame))
 }
 
 fn register_class(hinstance: HMODULE) {
@@ -320,9 +339,14 @@ fn grow_rect(r: RectI, by: i32) -> RectI {
 }
 
 fn finish(rect: Option<RectI>) {
+    finish_with(rect, false);
+}
+
+fn finish_with(rect: Option<RectI>, upload: bool) {
     SESSION.with(|cell| {
         if let Some(session) = cell.borrow_mut().as_mut() {
             session.result = rect;
+            session.upload = upload;
             session.done = true;
             // Wake the modal loop: it only re-checks `done` when a message
             // arrives, and the last thing the user did may be the last one.
@@ -364,7 +388,19 @@ fn confirm_edit() {
             .map(|ed| ed.rect())
     });
     if let Some(rect) = rect {
-        finish(Some(rect));
+        finish_with(Some(rect), false);
+    }
+}
+
+fn upload_edit() {
+    let rect = SESSION.with(|cell| {
+        cell.borrow()
+            .as_ref()
+            .and_then(|s| s.editor.as_ref())
+            .map(|ed| ed.rect())
+    });
+    if let Some(rect) = rect {
+        finish_with(Some(rect), true);
     }
 }
 
@@ -469,7 +505,9 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                             arm_hover = true;
                             // A tool hover also shows a name label outside the
                             // bar, so cover room for it on the next paint.
-                            let pad = if hover_now.is_some_and(|i| i < 5) {
+                            let pad = if hover_now
+                                .is_some_and(|i| i < 5 || i == editor::UPLOAD_ITEM)
+                            {
                                 (58.0 * ed.scale).round() as i32
                             } else {
                                 4
@@ -551,12 +589,27 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                             ed.commit();
                         }
                         match hit {
-                            Some(editor::ToolbarHit::Tool(tool)) => ed.tool = tool,
-                            Some(editor::ToolbarHit::Color(color)) => ed.color = color,
+                            Some(editor::ToolbarHit::Tool(tool)) => {
+                                ed.tool = tool;
+                                ed.confirm_armed = false;
+                                ed.upload_armed = false;
+                            }
+                            Some(editor::ToolbarHit::Color(color)) => {
+                                ed.color = color;
+                                ed.confirm_armed = false;
+                                ed.upload_armed = false;
+                            }
                             // Accept on release: closing the overlay while the
                             // button is still down would hand the release to
                             // whatever is behind it.
-                            Some(editor::ToolbarHit::Confirm) => ed.confirm_armed = true,
+                            Some(editor::ToolbarHit::Upload) => {
+                                ed.upload_armed = true;
+                                ed.confirm_armed = false;
+                            }
+                            Some(editor::ToolbarHit::Confirm) => {
+                                ed.confirm_armed = true;
+                                ed.upload_armed = false;
+                            }
                             None => {
                                 // Clicks on the bar's own padding do nothing
                                 // rather than start a shape under it.
@@ -609,6 +662,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 let mut start: Option<RectI> = None;
                 let mut redraw = false;
                 let mut confirm = false;
+                let mut upload = false;
                 SESSION.with(|cell| {
                     let mut guard = cell.borrow_mut();
                     let Some(session) = guard.as_mut() else {
@@ -630,7 +684,21 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                             let layout = editor::layout(ed.rect(), ed.scale, monitor);
                             // Only when the release is still on the tick; a
                             // press dragged off cancels like any button.
-                            confirm = editor::item_at(&layout, x, y) == Some(10);
+                            confirm = editor::item_at(&layout, x, y)
+                                == Some(editor::CONFIRM_ITEM);
+                            redraw = true;
+                            return;
+                        }
+                        if ed.upload_armed {
+                            ed.upload_armed = false;
+                            let monitor = editor::monitor_for(
+                                &session.monitors,
+                                ed.origin.0 + ed.size.0 / 2,
+                                ed.origin.1 + ed.size.1 / 2,
+                            );
+                            let layout = editor::layout(ed.rect(), ed.scale, monitor);
+                            upload = editor::item_at(&layout, x, y)
+                                == Some(editor::UPLOAD_ITEM);
                             redraw = true;
                             return;
                         }
@@ -660,6 +728,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
 
                 if confirm {
                     confirm_edit();
+                } else if upload {
+                    upload_edit();
                 } else if let Some(rect) = start {
                     let mut deliver: Option<RectI> = None;
                     SESSION.with(|cell| {
@@ -1360,6 +1430,7 @@ fn paint_editor(
             .tools
             .map(|(tool, r)| (tool, shift_rect(r, dx, dy))),
         colors: layout.colors.map(|r| shift_rect(r, dx, dy)),
+        upload: shift_rect(layout.upload, dx, dy),
         confirm: shift_rect(layout.confirm, dx, dy),
         collapsed: layout.collapsed,
     };
@@ -1389,6 +1460,9 @@ fn paint_editor(
                 editor::Tool::Blur => i18n::t("editor.tool.blur"),
             };
             let text = format!("{} ({})", name, index + 1);
+            draw_tool_tip(session, win, dc, &shifted, index, &text);
+        } else if index == editor::UPLOAD_ITEM {
+            let text = i18n::t("editor.tool.upload");
             draw_tool_tip(session, win, dc, &shifted, index, &text);
         }
     }
@@ -1450,11 +1524,15 @@ fn draw_tool_tip(
     let pill_h = th + pad_v * 2;
     let gap = px(8.0);
     let bar = layout.bar;
-    let anchor = layout
-        .tools
-        .get(index)
-        .map(|(_, r)| (r.left + r.right) / 2)
-        .unwrap_or((bar.left + bar.right) / 2);
+    let anchor = if index == editor::UPLOAD_ITEM {
+        (layout.upload.left + layout.upload.right) / 2
+    } else {
+        layout
+            .tools
+            .get(index)
+            .map(|(_, r)| (r.left + r.right) / 2)
+            .unwrap_or((bar.left + bar.right) / 2)
+    };
     let (w, h) = win.size;
     let left = (anchor - pill_w / 2).clamp(4, (w - pill_w - 4).max(4));
     let top = if bar.top - gap - pill_h >= 4 {

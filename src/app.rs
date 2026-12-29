@@ -22,6 +22,7 @@ pub enum Command {
     OpenWelcome = 10,
     RecordArea = 11,
     UpdateChanged = 12,
+    UploadDone = 13,
 }
 
 impl Command {
@@ -45,6 +46,7 @@ impl Command {
             10 => Self::OpenWelcome,
             11 => Self::RecordArea,
             12 => Self::UpdateChanged,
+            13 => Self::UploadDone,
             _ => return None,
         })
     }

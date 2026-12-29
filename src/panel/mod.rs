@@ -24,7 +24,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PCWSTR, Result, w};
 
 use crate::app::Command;
-use crate::storage::{BlurStyle, ImageFormat, Settings, VideoQuality};
+use crate::storage::{BlurStyle, ImageFormat, Settings, UploadSite, VideoQuality};
 use crate::{autostart, files, hotkeys, i18n, state, storage, theme};
 use render::{Font, Rect, Renderer};
 use ui::{DISPLAY_FAMILY, TEXT_FAMILY, Ui};
@@ -120,6 +120,7 @@ enum Select {
     Format,
     Filename,
     Quality,
+    UploadSite,
 }
 
 impl Select {
@@ -130,11 +131,12 @@ impl Select {
             Select::Format => 2,
             Select::Filename => 3,
             Select::Quality => 4,
+            Select::UploadSite => 5,
         }
     }
 }
 
-const SELECT_COUNT: usize = Select::Quality.index() + 1;
+const SELECT_COUNT: usize = Select::UploadSite.index() + 1;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Bind {
@@ -191,7 +193,14 @@ enum Hit {
     SelectFormat,
     SelectFilename,
     SelectQuality,
+    SelectUploadSite,
     SelectPanel,
+    SiteCatbox,
+    SiteZeroXZero,
+    SiteImgBB,
+    SiteImgur,
+    ToggleAutoUpload,
+    ImgurClientId,
     Record,
     Settings,
     Help,
@@ -228,6 +237,7 @@ enum Hit {
     RecentReveal(usize),
     CtxOpen(usize),
     CtxCopy(usize),
+    CtxUpload(usize),
     CtxDelete(usize),
     CtxPanel,
     BindArea,
@@ -293,6 +303,8 @@ pub struct Panel {
     ctx_menu: Option<CtxMenu>,
     /// Inline hex color editing for the accent field.
     hex_edit: Option<HexEdit>,
+    /// Inline Imgur Client-ID editing.
+    client_edit: Option<(String, bool)>,
 }
 
 thread_local! {
@@ -367,6 +379,7 @@ pub fn show() {
             panel.open_select = None;
             panel.ctx_menu = None;
             panel.hex_edit = None;
+            panel.client_edit = None;
             panel.saved_sizes = None;
             if history_changed {
                 panel.thumbs.clear();
@@ -398,6 +411,7 @@ pub fn open_settings() {
             panel.scroll_target = 0.0;
             panel.confirm = None;
             panel.hex_edit = None;
+            panel.client_edit = None;
         }
     });
     show();
@@ -449,10 +463,14 @@ pub fn hide() {
             if panel.hex_edit.is_some() {
                 commit_hex_edit(panel);
             }
+            if panel.client_edit.is_some() {
+                commit_client_edit(panel);
+            }
             panel.confirm = None;
             panel.open_select = None;
             panel.ctx_menu = None;
             panel.hex_edit = None;
+            panel.client_edit = None;
         }
     });
 }
@@ -548,6 +566,7 @@ impl Panel {
             open_select: None,
             ctx_menu: None,
             hex_edit: None,
+            client_edit: None,
         })
     }
 
@@ -656,6 +675,10 @@ impl Panel {
             .hex_edit
             .as_ref()
             .map(|e| (e.field, e.buf.clone(), e.fresh));
+        let client_edit = self
+            .client_edit
+            .as_ref()
+            .map(|(buf, fresh)| (buf.clone(), *fresh));
         let (content_height, select_rects) = {
             let mut ui = Ui {
                 r: &mut self.renderer,
@@ -692,6 +715,9 @@ impl Panel {
                     hex_edit
                         .as_ref()
                         .map(|(field, buf, fresh)| (*field, buf.as_str(), *fresh)),
+                    client_edit
+                        .as_ref()
+                        .map(|(buf, fresh)| (buf.as_str(), *fresh)),
                     root.height(),
                 ),
             }
@@ -799,6 +825,7 @@ fn select_for_trigger(hit: Hit) -> Option<Select> {
         Hit::SelectFormat => Some(Select::Format),
         Hit::SelectFilename => Some(Select::Filename),
         Hit::SelectQuality => Some(Select::Quality),
+        Hit::SelectUploadSite => Some(Select::UploadSite),
         _ => None,
     }
 }
@@ -819,6 +846,10 @@ fn option_belongs(select: Select, hit: Hit) -> bool {
             | (
                 Select::Quality,
                 Hit::QualityLow | Hit::QualityMedium | Hit::QualityHigh
+            )
+            | (
+                Select::UploadSite,
+                Hit::SiteCatbox | Hit::SiteZeroXZero | Hit::SiteImgBB | Hit::SiteImgur
             )
     )
 }
@@ -882,6 +913,26 @@ fn select_options(select: Select, settings: &Settings) -> SelectOptions {
                 VideoQuality::Low => 0,
                 VideoQuality::Medium => 1,
                 VideoQuality::High => 2,
+            },
+        },
+        Select::UploadSite => SelectOptions {
+            labels: vec![
+                i18n::t("settings.upload_site.catbox"),
+                i18n::t("settings.upload_site.zeroxzero"),
+                i18n::t("settings.upload_site.imgbb"),
+                i18n::t("settings.upload_site.imgur"),
+            ],
+            hits: vec![
+                Hit::SiteCatbox,
+                Hit::SiteZeroXZero,
+                Hit::SiteImgBB,
+                Hit::SiteImgur,
+            ],
+            selected: match settings.upload_site {
+                UploadSite::Catbox => 0,
+                UploadSite::ZeroXZero => 1,
+                UploadSite::ImgBB => 2,
+                UploadSite::Imgur => 3,
             },
         },
     }
@@ -997,16 +1048,22 @@ fn draw_select_menu(ui: &mut Ui<'_, Hit>, root: Rect, select: Select, anchor: Re
 }
 
 fn draw_recent_menu(ui: &mut Ui<'_, Hit>, root: Rect, menu: CtxMenu) {
-    let labels = [
+    let is_image = state::with(|s| {
+        s.history
+            .get(menu.index)
+            .is_some_and(|e| e.kind == storage::HistoryKind::Screenshot)
+    });
+    let mut labels = vec![
         i18n::t("panel.menu_open"),
         i18n::t("panel.menu_copy"),
-        i18n::t("panel.menu_delete"),
     ];
-    let hits = [
-        Hit::CtxOpen(menu.index),
-        Hit::CtxCopy(menu.index),
-        Hit::CtxDelete(menu.index),
-    ];
+    let mut hits = vec![Hit::CtxOpen(menu.index), Hit::CtxCopy(menu.index)];
+    if is_image {
+        labels.push(i18n::t("panel.menu_upload"));
+        hits.push(Hit::CtxUpload(menu.index));
+    }
+    labels.push(i18n::t("panel.menu_delete"));
+    hits.push(Hit::CtxDelete(menu.index));
     let font = Font::new(TEXT_FAMILY, 12.0);
     let max_label = labels
         .iter()
@@ -1049,7 +1106,7 @@ fn draw_recent_menu(ui: &mut Ui<'_, Hit>, root: Rect, menu: CtxMenu) {
             ui.r
                 .fill_round(row, 7.0, ui.p.surface.mix(ui.p.surface_hover, t.max(0.6)));
         }
-        let is_delete = index == 2;
+        let is_delete = matches!(hits[index], Hit::CtxDelete(_));
         let color = if is_delete {
             ui.p.danger
         } else if hovered {
@@ -1078,7 +1135,10 @@ impl Panel {
             return None;
         }
         if self.ctx_menu.is_some() {
-            if matches!(hit, Hit::CtxOpen(_) | Hit::CtxCopy(_) | Hit::CtxDelete(_)) {
+            if matches!(
+                hit,
+                Hit::CtxOpen(_) | Hit::CtxCopy(_) | Hit::CtxUpload(_) | Hit::CtxDelete(_)
+            ) {
                 self.ctx_menu = None;
                 return Some(hit);
             }
@@ -1108,10 +1168,19 @@ impl Panel {
         if let Some(select) = select_for_trigger(hit) {
             self.ctx_menu = None;
             self.hex_edit = None;
+            self.client_edit = None;
             self.open_select = Some(select);
             return None;
         }
         match hit {
+            Hit::ImgurClientId => {
+                if self.client_edit.is_none() {
+                    let current = state::with(|s| s.settings.imgur_client_id.clone());
+                    self.hex_edit = None;
+                    self.client_edit = Some((current, true));
+                }
+                None
+            }
             Hit::AccentHex | Hit::BackgroundHex => {
                 let field = if matches!(hit, Hit::AccentHex) {
                     ColorField::Accent
@@ -1191,6 +1260,52 @@ fn commit_hex_edit(panel: &mut Panel) {
             set_custom_color(edit.field, rgb);
         }
     }
+}
+
+fn commit_client_edit(panel: &mut Panel) {
+    let Some((buf, _)) = panel.client_edit.take() else {
+        return;
+    };
+    let value = buf.trim().to_string();
+    update(|s| s.imgur_client_id = value);
+}
+
+fn handle_client_char(panel: &mut Panel, ch: char) -> bool {
+    if panel.client_edit.is_none() {
+        return false;
+    }
+    match ch {
+        '\x1b' => {
+            panel.client_edit = None;
+        }
+        '\r' | '\n' => {
+            commit_client_edit(panel);
+        }
+        _ => {
+            let Some((buf, fresh)) = panel.client_edit.as_mut() else {
+                return false;
+            };
+            match ch {
+                '\x08' => {
+                    if *fresh {
+                        buf.clear();
+                        *fresh = false;
+                    } else {
+                        buf.pop();
+                    }
+                }
+                c if !c.is_control() && buf.len() < 128 => {
+                    if *fresh {
+                        buf.clear();
+                        *fresh = false;
+                    }
+                    buf.push(c);
+                }
+                _ => {}
+            }
+        }
+    }
+    true
 }
 
 fn set_custom_color(field: ColorField, rgb: u32) {
@@ -1373,6 +1488,11 @@ fn action(hit: Hit) {
         Hit::WelcomeDone => update(|s| s.welcome_seen = true),
         Hit::ToggleCopy => update(|s| s.copy_to_clipboard = !s.copy_to_clipboard),
         Hit::ToggleSave => update(|s| s.save_to_file = !s.save_to_file),
+        Hit::ToggleAutoUpload => update(|s| s.auto_upload = !s.auto_upload),
+        Hit::SiteCatbox => update(|s| s.upload_site = UploadSite::Catbox),
+        Hit::SiteZeroXZero => update(|s| s.upload_site = UploadSite::ZeroXZero),
+        Hit::SiteImgBB => update(|s| s.upload_site = UploadSite::ImgBB),
+        Hit::SiteImgur => update(|s| s.upload_site = UploadSite::Imgur),
         Hit::ToggleCursor => update(|s| s.include_cursor = !s.include_cursor),
         Hit::BlurPixelate => update(|s| s.blur_style = BlurStyle::Pixelate),
         Hit::BlurGaussian => update(|s| s.blur_style = BlurStyle::Gaussian),
@@ -1422,6 +1542,7 @@ fn action(hit: Hit) {
             }
         }
         Hit::CtxCopy(index) => copy_recent(index),
+        Hit::CtxUpload(index) => upload_recent(index),
         Hit::CtxDelete(index) => delete_recent(index),
         Hit::BindArea | Hit::BindFullscreen | Hit::BindPanel | Hit::BindRecord => {
             let bind = match hit {
@@ -1554,6 +1675,25 @@ fn copy_recent(index: usize) {
             );
         }
     }
+}
+
+fn upload_recent(index: usize) {
+    let Some((path, kind)) =
+        state::with(|s| s.history.get(index).map(|e| (e.path.clone(), e.kind)))
+    else {
+        return;
+    };
+    if kind != storage::HistoryKind::Screenshot || !std::path::Path::new(&path).exists() {
+        return;
+    }
+    let (site, client_id, controller) = state::with(|s| {
+        (
+            s.settings.upload_site,
+            s.settings.imgur_client_id.clone(),
+            s.controller,
+        )
+    });
+    crate::upload::start_file(path, site, client_id, controller);
 }
 
 fn delete_recent(index: usize) {
@@ -2330,6 +2470,66 @@ fn draw_color_row(
     ui.divider(row.left, row.top + row.height() - 1.0, row.width());
 }
 
+fn draw_client_id_row(
+    ui: &mut Ui<'_, Hit>,
+    row: Rect,
+    label: &str,
+    hint: Option<&str>,
+    edit: Option<(&str, bool)>,
+    value: &str,
+) {
+    setting_row_reserved(ui, row, label, hint, true, 144.0);
+    let field = Rect::new(row.right - 136.0, row.top + 13.0, 136.0, 28.0);
+    let (hovered, t) = ui.interact_at(Hit::ImgurClientId, "upload.client_id", 0, field);
+    let editing = edit.is_some();
+    ui.r.fill_round(
+        field,
+        7.0,
+        ui.p.bg.mix(ui.p.surface_hover, 0.55 + t * 0.25),
+    );
+    ui.r.stroke_round(
+        field.inset(0.5),
+        6.5,
+        1.0,
+        if editing {
+            ui.p.accent
+        } else if hovered {
+            ui.p.border_strong
+        } else {
+            ui.p.border
+        },
+    );
+    let (shown, fresh) = match edit {
+        Some((buf, fresh)) => (buf.to_string(), fresh),
+        None => {
+            if value.is_empty() {
+                (i18n::t("settings.imgur_client_id.placeholder"), false)
+            } else {
+                (value.to_string(), false)
+            }
+        }
+    };
+    let text_rect = Rect::new(
+        field.left + 8.0,
+        field.top + (field.height() - 18.0) / 2.0,
+        field.width() - 16.0,
+        18.0,
+    );
+    if fresh {
+        ui.r.fill_round(text_rect.inset(1.0), 4.0, ui.p.accent.alpha(0.28));
+    }
+    ui.text(
+        &shown,
+        Font::new(TEXT_FAMILY, 11.0).bold(),
+        text_rect,
+        if edit.is_none() && value.is_empty() {
+            ui.p.text_faint
+        } else {
+            ui.p.text
+        },
+    );
+}
+
 fn draw_settings(
     ui: &mut Ui<'_, Hit>,
     root: Rect,
@@ -2337,6 +2537,7 @@ fn draw_settings(
     listening: Option<Bind>,
     open_select: Option<Select>,
     hex_edit: Option<(ColorField, &str, bool)>,
+    client_edit: Option<(&str, bool)>,
     height: f32,
 ) -> (f32, [Option<Rect>; SELECT_COUNT]) {
     ui.glyph_button(
@@ -2718,6 +2919,61 @@ fn draw_settings(
         );
     }
 
+    y = col.bottom + 18.0;
+
+    // -- upload -------------------------------------------------------------
+    y = section(ui, content, y, &i18n::t("settings.section.upload"));
+    let upload_rows: &[f32] = if settings.upload_site == UploadSite::Imgur {
+        &[54.0, 54.0, 54.0]
+    } else {
+        &[54.0, 54.0]
+    };
+    col = card(ui, content, y, upload_rows);
+    let mut ry = col.top;
+    let row = Rect::new(col.left, ry, col.width(), 54.0);
+    setting_row(
+        ui,
+        row,
+        &i18n::t("settings.auto_upload"),
+        Some(&i18n::t("settings.auto_upload.hint")),
+        true,
+    );
+    ui.toggle(
+        Hit::ToggleAutoUpload,
+        "h.autoupload",
+        "v.autoupload",
+        Rect::new(row.right - 46.0, row.top + 14.0, 46.0, 26.0),
+        settings.auto_upload,
+    );
+    ry += 54.0;
+
+    let row = Rect::new(col.left, ry, col.width(), 54.0);
+    setting_row_reserved(ui, row, &i18n::t("settings.upload_site"), None, true, 150.0);
+    let choice = Rect::new(row.right - 140.0, row.top, 140.0, 54.0);
+    select_rects[Select::UploadSite.index()] = Some(choice);
+    let model = select_options(Select::UploadSite, &settings);
+    ui.select_trigger(
+        Hit::SelectUploadSite,
+        "select.upload_site",
+        choice,
+        &model.labels[model.selected],
+        open_select == Some(Select::UploadSite),
+    );
+    ry += 54.0;
+
+    if settings.upload_site == UploadSite::Imgur {
+        let row = Rect::new(col.left, ry, col.width(), 54.0);
+        draw_client_id_row(
+            ui,
+            row,
+            &i18n::t("settings.imgur_client_id"),
+            Some(&i18n::t("settings.imgur_client_id.hint")),
+            client_edit,
+            &settings.imgur_client_id,
+        );
+        ry += 54.0;
+    }
+    let _ = ry;
     y = col.bottom + 18.0;
 
     // -- video --------------------------------------------------------------
@@ -3199,6 +3455,22 @@ fn modifier_state() -> u32 {
 /// keys, so without this F10 could never be recorded as a hotkey).
 unsafe fn handle_keydown(hwnd: HWND, vk: u32) -> LRESULT {
     unsafe {
+        let client_editing = PANEL.with(|cell| {
+            cell.borrow()
+                .as_ref()
+                .is_some_and(|p| p.client_edit.is_some())
+        });
+        if client_editing {
+            if vk == 0x1B {
+                PANEL.with(|cell| {
+                    if let Some(p) = cell.borrow_mut().as_mut() {
+                        p.client_edit = None;
+                    }
+                });
+                let _ = InvalidateRect(Some(hwnd), None, false);
+            }
+            return LRESULT(0);
+        }
         let hex_editing = PANEL.with(|cell| {
             cell.borrow()
                 .as_ref()
@@ -3412,14 +3684,23 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 let committed = PANEL.with(|cell| {
                     let mut guard = cell.borrow_mut();
                     let Some(panel) = guard.as_mut() else { return false };
+                    let mut changed = false;
                     if panel.hex_edit.is_some()
-                        && !matches!(panel.hit_at(pos.0, pos.1), Some(Hit::AccentHex))
+                        && !matches!(
+                            panel.hit_at(pos.0, pos.1),
+                            Some(Hit::AccentHex | Hit::BackgroundHex)
+                        )
                     {
                         commit_hex_edit(panel);
-                        true
-                    } else {
-                        false
+                        changed = true;
                     }
+                    if panel.client_edit.is_some()
+                        && !matches!(panel.hit_at(pos.0, pos.1), Some(Hit::ImgurClientId))
+                    {
+                        commit_client_edit(panel);
+                        changed = true;
+                    }
+                    changed
                 });
                 if committed {
                     let _ = InvalidateRect(Some(hwnd), None, false);
@@ -3563,6 +3844,10 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                         || panel.ctx_menu.is_some()
                     {
                         return (false, None);
+                    }
+                    if panel.client_edit.is_some() {
+                        let changed = handle_client_char(panel, ch);
+                        return (changed, None);
                     }
                     handle_hex_char(panel, ch)
                 });

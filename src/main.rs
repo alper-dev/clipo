@@ -27,6 +27,7 @@ mod record;
 mod toast;
 mod tray;
 mod update;
+mod upload;
 
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 use windows::Win32::UI::HiDpi::{
