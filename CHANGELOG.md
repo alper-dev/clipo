@@ -17,6 +17,8 @@ and this project follows [Semantic Versioning](https://semver.org).
 - **Installer update mode.** Setup detects an existing clipo installation and
   offers Update or Repair, updates it in place, keeps settings and history, and
   keeps the saved Start with Windows choice.
+- **Toast contrast.** Notifications are a little more opaque so text stays
+  readable over bright windows while keeping the translucent look.
 
 ### Fixed
 

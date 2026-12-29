@@ -31,7 +31,9 @@ const RADIUS: f32 = 18.0;
 
 /// The card itself is half transparent; text and icons stay solid so they
 /// remain readable.
-const SURFACE_ALPHA: f32 = 0.35;
+// Mostly opaque so text stays readable over bright windows, with a little
+// of the desktop still showing through.
+const SURFACE_ALPHA: f32 = 0.62;
 const FADE_IN: f32 = 0.14;
 const HOLD: f32 = 2.2;
 const FADE_OUT: f32 = 0.20;
@@ -243,7 +245,7 @@ fn paint(hwnd: HWND) {
             root.inset(0.5),
             (RADIUS - 0.5).max(0.0),
             1.0,
-            palette.border.alpha(0.14),
+            palette.border.alpha(0.22),
         );
 
         let disc = Rect::new(PADDING, (HEIGHT - ICON) / 2.0, ICON, ICON);
