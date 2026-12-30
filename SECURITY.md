@@ -1,9 +1,10 @@
 # Security policy
 
 clipo is a local Windows app for screenshots and screen recording. Captures,
-settings and history stay on your machine. If you find a security problem in
-the app, updater, installer or uninstaller, please tell me privately so it can
-be fixed before it is public.
+settings and history stay on your machine unless you turn on screenshot upload
+or press Upload; uploaded screenshots go directly to the public host you pick.
+If you find a security problem in the app, updater, installer or uninstaller,
+please tell me privately so it can be fixed before it is public.
 
 ## Reporting a vulnerability
 
@@ -22,7 +23,7 @@ Include what you can:
 
 ## Supported versions
 
-Security fixes target the latest release (currently `0.5.x`). Older versions
+Security fixes target the latest release (currently `0.6.x`). Older versions
 should update from the latest [GitHub Release](https://github.com/alper-dev/clipo/releases/latest).
 
 ## Response

@@ -44,6 +44,7 @@ body:
         - Panel or Settings
         - Tray icon or hotkeys
         - Output / clipboard / saving
+        - Upload
         - Installer or uninstaller
         - Auto-update
         - Other
