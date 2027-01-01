@@ -38,7 +38,7 @@
 - **Quick editor.** Pen, arrow, rectangle, text, blur; move and resize the crop.
 - **Saves locally.** Clipboard or PNG/JPEG, recent captures with thumbnails, size totals, optional auto-delete.
 - **Share screenshots.** Upload to Catbox, 0x0.st, ImgBB or Imgur and copy the link. Auto upload is off by default.
-- **Manual upload.** Use the upload button in the quick editor or right-click a recent screenshot.
+- **Manual upload.** Use the upload button in the quick editor (also saves a file if Save to file is on) or right-click a recent screenshot.
 - **Tiny and quiet.** Direct2D panel, ~12 MB idle, 0% CPU. English (US) and Turkish with flag emoji.
 - **Simple setup.** Small per-user installer, no admin, silent GitHub updates.
 

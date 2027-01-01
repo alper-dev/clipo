@@ -38,16 +38,33 @@ pub fn capture_area() {
 }
 
 fn upload_manual(frame: Frame) {
-    let controller = state::with(|s| s.controller);
-    let (site, client_id, format, quality, filename) = state::with(|s| {
+    let (save, site, client_id, format, quality, controller) = state::with(|s| {
         (
+            s.settings.save_to_file,
             s.settings.upload_site,
             s.settings.imgur_client_id.clone(),
             s.settings.image_format,
             s.settings.jpeg_quality,
-            s.settings.file_name(storage::chrono_like::Stamp::now()),
+            s.controller,
         )
     });
+    // Uploading copies the public link to the clipboard later, so never copy
+    // the image here even when Copy to clipboard is on.
+    let saved_path = if save { save_frame(&frame) } else { None };
+    let filename = saved_path
+        .as_ref()
+        .and_then(|path| path.file_name().map(|n| n.to_string_lossy().to_string()))
+        .unwrap_or_else(|| {
+            state::with(|s| s.settings.file_name(storage::chrono_like::Stamp::now()))
+        });
+    if let Some(path) = saved_path.as_ref() {
+        let detail = path.file_name().map(|n| n.to_string_lossy().to_string());
+        crate::toast::show(
+            crate::toast::Kind::Success,
+            &i18n::t("toast.saved_title"),
+            detail.as_deref(),
+        );
+    }
     crate::upload::start_frame(
         frame,
         site,
@@ -55,9 +72,54 @@ fn upload_manual(frame: Frame) {
         quality,
         filename,
         client_id,
-        None,
+        saved_path.as_ref().map(|p| p.to_string_lossy().to_string()),
         controller,
     );
+}
+
+/// Save a frame using the current image settings, record it in history, and
+/// run retention. Returns the saved path when the file exists.
+fn save_frame(frame: &Frame) -> Option<PathBuf> {
+    let (path, name) = state::with(|s| {
+        let stamp = storage::chrono_like::Stamp::now();
+        let name = s.settings.file_name(stamp.clone());
+        let path: PathBuf = s.settings.output_dir().join(&name);
+        (path, name)
+    });
+    let (format, quality) = state::with(|s| (s.settings.image_format, s.settings.jpeg_quality));
+    match encode::save(frame, &path, format, quality) {
+        Ok(()) => {}
+        Err(e) => {
+            crate::controller::trace(&format!("flow: save failed: {e:?}"));
+            crate::toast::show(crate::toast::Kind::Error, &i18n::t("toast.save_failed"), None);
+        }
+    }
+    if !path.exists() {
+        return None;
+    }
+    let limit = state::with(|s| s.settings.history_limit as usize);
+    let entry = storage::HistoryEntry {
+        created: storage::chrono_like::Stamp::now().unix,
+        path: path.to_string_lossy().to_string(),
+        width: frame.width,
+        height: frame.height,
+        size_bytes: std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0),
+        kind: storage::HistoryKind::Screenshot,
+        duration_secs: None,
+        uploaded_url: None,
+    };
+    state::with(|s| {
+        s.history.push_front(entry);
+        while s.history.len() > limit {
+            s.history.pop_back();
+        }
+        storage::save_history(&s.history);
+    });
+    // Auto retention runs right after a save, so the folder never
+    // keeps more than the configured number of days.
+    crate::retention::sweep();
+    let _ = name;
+    Some(path)
 }
 
 /// Copy and/or save according to settings, then update history.
@@ -68,7 +130,6 @@ pub fn deliver(frame: &Frame, _tag: &str) {
     let (
         copy,
         save,
-        limit,
         auto_upload,
         upload_site,
         imgur_client_id,
@@ -78,7 +139,6 @@ pub fn deliver(frame: &Frame, _tag: &str) {
         (
             s.settings.copy_to_clipboard,
             s.settings.save_to_file,
-            s.settings.history_limit as usize,
             s.settings.auto_upload,
             s.settings.upload_site,
             s.settings.imgur_client_id.clone(),
@@ -98,47 +158,7 @@ pub fn deliver(frame: &Frame, _tag: &str) {
         }
     }
 
-    let mut saved_path: Option<PathBuf> = None;
-    if save {
-        let (path, name) = state::with(|s| {
-            let stamp = storage::chrono_like::Stamp::now();
-            let name = s.settings.file_name(stamp.clone());
-            let path: PathBuf = s.settings.output_dir().join(&name);
-            (path, name)
-        });
-        let (format, quality) = state::with(|s| (s.settings.image_format, s.settings.jpeg_quality));
-        match encode::save(frame, &path, format, quality) {
-            Ok(()) => {}
-            Err(e) => {
-                crate::controller::trace(&format!("flow: save failed: {e:?}"));
-                crate::toast::show(crate::toast::Kind::Error, &i18n::t("toast.save_failed"), None);
-            }
-        }
-        if path.exists() {
-            let entry = storage::HistoryEntry {
-                created: storage::chrono_like::Stamp::now().unix,
-                path: path.to_string_lossy().to_string(),
-                width: frame.width,
-                height: frame.height,
-                size_bytes: std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0),
-                kind: storage::HistoryKind::Screenshot,
-                duration_secs: None,
-                uploaded_url: None,
-            };
-            state::with(|s| {
-                s.history.push_front(entry);
-                while s.history.len() > limit {
-                    s.history.pop_back();
-                }
-                storage::save_history(&s.history);
-            });
-            // Auto retention runs right after a save, so the folder never
-            // keeps more than the configured number of days.
-            crate::retention::sweep();
-            let _ = name;
-            saved_path = Some(path);
-        }
-    }
+    let saved_path = if save { save_frame(frame) } else { None };
 
     if auto_upload {
         let controller = state::with(|s| s.controller);

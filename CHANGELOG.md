@@ -27,6 +27,9 @@ and this project follows [Semantic Versioning](https://semver.org).
 - **Quick editor toolbar.** Added a black color swatch, enlarged the arrow tool
   icon, and made the confirm tick's hover label say Save, Copy, Save & Copy, or
   Done based on settings.
+- **Quick editor upload.** The upload button now saves a local copy when Save
+  to file is on. It skips the image clipboard copy so the uploaded link can be
+  copied instead.
 
 ### Fixed
 

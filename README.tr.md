@@ -38,7 +38,7 @@
 - **Hızlı düzenleyici.** Kalem, ok, dikdörtgen, metin ve bulanıklık; alanı taşıyın ve yeniden boyutlandırın.
 - **Yerel kayıt.** Panoya veya PNG/JPEG dosyasına kaydedin. Küçük resimli son yakalamalar, boyut toplamları ve isteğe bağlı otomatik silme.
 - **Ekran görüntüsü paylaş.** Catbox, 0x0.st, ImgBB veya Imgur'a yükle ve bağlantıyı kopyala. Otomatik yükleme varsayılan olarak kapalıdır.
-- **Elle yükle.** Hızlı düzenleyicideki yükle düğmesini kullan ya da son ekran görüntüsüne sağ tıkla.
+- **Elle yükle.** Hızlı düzenleyicideki yükle düğmesini kullan (Dosyaya kaydet açıksa bir dosya da kaydeder) ya da son ekran görüntüsüne sağ tıkla.
 - **Küçük ve sessiz.** Direct2D panel, boşta yaklaşık 12 MB bellek, ~%0 CPU. Bayrak emojili İngilizce (ABD) ve Türkçe.
 - **Basit kurulum.** Kullanıcı başına küçük kurulum, yönetici izni gerekmez, sessiz GitHub güncellemeleri.
 
