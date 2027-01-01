@@ -389,7 +389,8 @@ impl Text {
             // can clip the bottom of letters like g and y by a pixel.
             r.top -= 2;
             r.bottom += 2;
-            let mut flags = DT_SINGLELINE | DT_VCENTER;
+            // DT_NOPREFIX keeps ampersands literal in labels and text shapes.
+            let mut flags = DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX;
             if centered {
                 flags |= DT_CENTER;
             }

@@ -11,8 +11,10 @@ and this project follows [Semantic Versioning](https://semver.org).
 
 - **Screenshot upload.** Settings → Upload picks Catbox, 0x0.st, ImgBB or Imgur. Auto upload is off by default; when on, every screenshot is uploaded and its public link is copied. The quick editor has an upload button and recent screenshots have Upload in the right-click menu; uploaded entries keep their link and switch to Copy link. Imgur uploads need an optional Client-ID. Images only for now.
 - **Recent menu icons.** Right-click menu entries for recent captures now have icons sized to match the text.
+- **Quick editor cancel button.** The toolbar has a cancel X button that closes the overlay like Esc, with hover labels for the confirm and cancel buttons.
 
 ### Changed
+
 
 - **Installer update mode.** Setup detects an existing clipo installation and
   offers Update or Repair, updates it in place, keeps settings and history, and
@@ -22,12 +24,17 @@ and this project follows [Semantic Versioning](https://semver.org).
 - **Rust and dependency refresh.** Updated the Rust toolchain to 1.101.0 and
   refreshed locked dependencies (including `serde_json` 1.0.158, `flate2`
   1.2.0, and `cc` 1.16.0).
+- **Quick editor toolbar.** Added a black color swatch, enlarged the arrow tool
+  icon, and made the confirm tick's hover label say Save, Copy, Save & Copy, or
+  Done based on settings.
 
 ### Fixed
 
 - **Recent list after deleting files.** Removing screenshots or recordings
   outside clipo drops their Recent entries when the panel next opens, even
   when auto retention is off.
+- **Quick editor hover labels.** Tool labels now disappear when the pointer
+  leaves the toolbar, and ampersands render literally in overlay text.
 
 ## [0.6.0] - 2026-12-28
 

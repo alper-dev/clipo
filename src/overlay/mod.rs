@@ -72,6 +72,7 @@ struct Session {
     hint_font: gdi::Text,
     hint_key: gdi::Text,
     hint_icon: gdi::Text,
+    hint_icon_arrow: gdi::Text,
     pill_font: gdi::Text,
     /// Present once an area is chosen: the annotation canvas and tools.
     editor: Option<editor::Editor>,
@@ -172,6 +173,8 @@ pub fn select_area() -> Option<AreaOutput> {
             hint_font: gdi::Text::new(px(13.0), false).unwrap(),
             hint_key: gdi::Text::new(px(12.0), true).unwrap(),
             hint_icon: gdi::Text::with_family(px(16.0), false, crate::icons::FAMILY).unwrap(),
+            hint_icon_arrow: gdi::Text::with_family(px(22.0), false, crate::icons::FAMILY)
+                .unwrap(),
             pill_font: gdi::Text::new(px(13.0), true).unwrap(),
         });
     });
@@ -379,6 +382,19 @@ fn shape_bbox(shape: &editor::Shape, scale: f32) -> Option<RectI> {
     })
 }
 
+/// Hover label for the confirm tick, matching what clicking it will do.
+fn confirm_tooltip() -> String {
+    let (copy, save) = state::with(|s| {
+        (s.settings.copy_to_clipboard, s.settings.save_to_file)
+    });
+    match (copy, save) {
+        (true, true) => i18n::t("editor.tool.save_copy"),
+        (true, false) => i18n::t("editor.tool.copy"),
+        (false, true) => i18n::t("editor.tool.save"),
+        (false, false) => i18n::t("editor.tool.done"),
+    }
+}
+
 /// Accept the annotated area and hand it back.
 fn confirm_edit() {
     let rect = SESSION.with(|cell| {
@@ -501,13 +517,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                         } else {
                             None
                         };
+                        let had_tip = ed.hover_target.is_some_and(editor::has_tooltip);
                         if ed.set_hover(hover_now) {
                             arm_hover = true;
-                            // A tool hover also shows a name label outside the
-                            // bar, so cover room for it on the next paint.
-                            let pad = if hover_now
-                                .is_some_and(|i| i < 5 || i == editor::UPLOAD_ITEM)
-                            {
+                            // Hover labels sit outside the bar, so cover room
+                            // for both the old label (to clear it) and the new.
+                            let pad = if had_tip || hover_now.is_some_and(editor::has_tooltip) {
                                 (58.0 * ed.scale).round() as i32
                             } else {
                                 4
@@ -593,11 +608,13 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                                 ed.tool = tool;
                                 ed.confirm_armed = false;
                                 ed.upload_armed = false;
+                                ed.cancel_armed = false;
                             }
                             Some(editor::ToolbarHit::Color(color)) => {
                                 ed.color = color;
                                 ed.confirm_armed = false;
                                 ed.upload_armed = false;
+                                ed.cancel_armed = false;
                             }
                             // Accept on release: closing the overlay while the
                             // button is still down would hand the release to
@@ -605,10 +622,17 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                             Some(editor::ToolbarHit::Upload) => {
                                 ed.upload_armed = true;
                                 ed.confirm_armed = false;
+                                ed.cancel_armed = false;
                             }
                             Some(editor::ToolbarHit::Confirm) => {
                                 ed.confirm_armed = true;
                                 ed.upload_armed = false;
+                                ed.cancel_armed = false;
+                            }
+                            Some(editor::ToolbarHit::Cancel) => {
+                                ed.cancel_armed = true;
+                                ed.upload_armed = false;
+                                ed.confirm_armed = false;
                             }
                             None => {
                                 // Clicks on the bar's own padding do nothing
@@ -663,6 +687,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 let mut redraw = false;
                 let mut confirm = false;
                 let mut upload = false;
+                let mut cancel = false;
                 SESSION.with(|cell| {
                     let mut guard = cell.borrow_mut();
                     let Some(session) = guard.as_mut() else {
@@ -702,6 +727,19 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                             redraw = true;
                             return;
                         }
+                        if ed.cancel_armed {
+                            ed.cancel_armed = false;
+                            let monitor = editor::monitor_for(
+                                &session.monitors,
+                                ed.origin.0 + ed.size.0 / 2,
+                                ed.origin.1 + ed.size.1 / 2,
+                            );
+                            let layout = editor::layout(ed.rect(), ed.scale, monitor);
+                            cancel = editor::item_at(&layout, x, y)
+                                == Some(editor::CANCEL_ITEM);
+                            redraw = true;
+                            return;
+                        }
                         if ed.grab.is_some() {
                             ed.end_grab();
                         } else if ed.typing() {
@@ -730,6 +768,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                     confirm_edit();
                 } else if upload {
                     upload_edit();
+                } else if cancel {
+                    finish(None);
                 } else if let Some(rect) = start {
                     let mut deliver: Option<RectI> = None;
                     SESSION.with(|cell| {
@@ -1432,6 +1472,7 @@ fn paint_editor(
         colors: layout.colors.map(|r| shift_rect(r, dx, dy)),
         upload: shift_rect(layout.upload, dx, dy),
         confirm: shift_rect(layout.confirm, dx, dy),
+        cancel: shift_rect(layout.cancel, dx, dy),
         collapsed: layout.collapsed,
     };
     let overlaps = shifted.bar.right > 0
@@ -1447,6 +1488,7 @@ fn paint_editor(
             ed.color,
             &ed.hover,
             &session.hint_icon,
+            &session.hint_icon_arrow,
         );
     }
     // Hover label on a tool: its name and the number key that picks it.
@@ -1463,6 +1505,12 @@ fn paint_editor(
             draw_tool_tip(session, win, dc, &shifted, index, &text);
         } else if index == editor::UPLOAD_ITEM {
             let text = i18n::t("editor.tool.upload");
+            draw_tool_tip(session, win, dc, &shifted, index, &text);
+        } else if index == editor::CONFIRM_ITEM {
+            let text = confirm_tooltip();
+            draw_tool_tip(session, win, dc, &shifted, index, &text);
+        } else if index == editor::CANCEL_ITEM {
+            let text = i18n::t("editor.tool.cancel");
             draw_tool_tip(session, win, dc, &shifted, index, &text);
         }
     }
@@ -1524,14 +1572,16 @@ fn draw_tool_tip(
     let pill_h = th + pad_v * 2;
     let gap = px(8.0);
     let bar = layout.bar;
-    let anchor = if index == editor::UPLOAD_ITEM {
-        (layout.upload.left + layout.upload.right) / 2
-    } else {
-        layout
+    let center = |rect: RECT| (rect.left + rect.right) / 2;
+    let anchor = match index {
+        editor::UPLOAD_ITEM => center(layout.upload),
+        editor::CONFIRM_ITEM => center(layout.confirm),
+        editor::CANCEL_ITEM => center(layout.cancel),
+        _ => layout
             .tools
             .get(index)
-            .map(|(_, r)| (r.left + r.right) / 2)
-            .unwrap_or((bar.left + bar.right) / 2)
+            .map(|(_, r)| center(*r))
+            .unwrap_or(center(bar)),
     };
     let (w, h) = win.size;
     let left = (anchor - pill_w / 2).clamp(4, (w - pill_w - 4).max(4));

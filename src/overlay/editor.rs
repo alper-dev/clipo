@@ -28,13 +28,20 @@ pub enum Tool {
 pub const DEFAULT_COLOR: u32 = 0x00_4D_4D_FF;
 
 /// The colours offered, as 0x00BBGGRR in GDI order.
-pub const PALETTE: [u32; 5] = [
+pub const PALETTE: [u32; 6] = [
     0x00_4D_4D_FF, // red
     0x00_4D_C2_FF, // amber
     0x00_4D_D9_4D, // green
     0x00_FF_A3_4D, // blue
     0x00_FF_FF_FF, // white
+    0x00_00_00_00, // black
 ];
+
+/// Toolbar item indices: 5 tools, then the colour swatches.
+pub const UPLOAD_ITEM: usize = 5 + PALETTE.len();
+pub const CONFIRM_ITEM: usize = UPLOAD_ITEM + 1;
+pub const CANCEL_ITEM: usize = CONFIRM_ITEM + 1;
+pub const ITEM_COUNT: usize = CANCEL_ITEM + 1;
 
 pub struct Shape {
     pub tool: Tool,
@@ -118,8 +125,10 @@ pub struct Editor {
     pub confirm_armed: bool,
     /// The upload button was pressed: upload on release, like the tick.
     pub upload_armed: bool,
-    /// Hover fade per toolbar item: 5 tools, 5 colours, upload, confirm.
-    pub hover: [f32; 12],
+    /// The cancel button was pressed: close the overlay on release.
+    pub cancel_armed: bool,
+    /// Hover fade per toolbar item.
+    pub hover: [f32; ITEM_COUNT],
     pub hover_target: Option<usize>,
     pub hover_tick: Instant,
 }
@@ -173,7 +182,8 @@ impl Editor {
             space: false,
             confirm_armed: false,
             upload_armed: false,
-            hover: [0.0; 12],
+            cancel_armed: false,
+            hover: [0.0; ITEM_COUNT],
             hover_target: None,
             hover_tick: Instant::now(),
         };
@@ -845,18 +855,19 @@ pub const TOOL_ORDER: [Tool; 5] = [Tool::Pen, Tool::Arrow, Tool::Rect, Tool::Tex
 pub struct Layout {
     pub bar: RECT,
     pub tools: [(Tool, RECT); 5],
-    pub colors: [RECT; 5],
+    pub colors: [RECT; 6],
     pub upload: RECT,
     pub confirm: RECT,
+    pub cancel: RECT,
     /// No side of the selection has room for the bar. The editor is skipped
     /// in that case, so nothing is drawn over the image.
     pub collapsed: bool,
 }
 
-/// Hover / hit index of the upload button and the confirm tick.
-pub const UPLOAD_ITEM: usize = 10;
-pub const CONFIRM_ITEM: usize = 11;
-
+/// True when the toolbar item shows a hover label.
+pub fn has_tooltip(index: usize) -> bool {
+    index < TOOL_ORDER.len() || matches!(index, UPLOAD_ITEM | CONFIRM_ITEM | CANCEL_ITEM)
+}
 
 pub fn layout(selection: RectI, scale: f32, monitor: RectI) -> Layout {
     let px = |v: f32| (v * scale).round() as i32;
@@ -867,13 +878,16 @@ pub fn layout(selection: RectI, scale: f32, monitor: RectI) -> Layout {
     let dot_gap = px(7.0);
     let section = px(10.0);
     let spacing = px(10.0);
+    let colors = PALETTE.len() as i32;
 
-    // Horizontal bar: tools, colours, upload, confirm in one row.
-    let h_width = pad * 2 + button * 7 + gap * 5 + section * 2 + dot * 5 + dot_gap * 4;
+    // Horizontal bar: tools, colours, upload, confirm, cancel in one row.
+    let h_width =
+        pad * 2 + button * 8 + gap * 6 + section * 2 + dot * colors + dot_gap * (colors - 1);
     let h_height = pad * 2 + button;
     // Vertical bar: one column, used beside the selection.
     let v_width = pad * 2 + button;
-    let v_height = pad * 2 + button * 7 + gap * 5 + section * 2 + dot * 5 + dot_gap * 4;
+    let v_height =
+        pad * 2 + button * 8 + gap * 6 + section * 2 + dot * colors + dot_gap * (colors - 1);
 
     let centered_left = |width: i32| {
         let low = monitor.x + px(4.0);
@@ -942,9 +956,10 @@ pub fn layout(selection: RectI, scale: f32, monitor: RectI) -> Layout {
     };
 
     let mut tools = [(Tool::Pen, RECT::default()); 5];
-    let mut colors = [RECT::default(); 5];
+    let mut colors = [RECT::default(); PALETTE.len()];
     let upload;
     let confirm;
+    let cancel;
 
     if vertical {
         let mut y = top + pad;
@@ -982,6 +997,13 @@ pub fn layout(selection: RectI, scale: f32, monitor: RectI) -> Layout {
         };
         y += button + gap;
         confirm = RECT {
+            left: left + pad,
+            top: y,
+            right: left + pad + button,
+            bottom: y + button,
+        };
+        y += button + gap;
+        cancel = RECT {
             left: left + pad,
             top: y,
             right: left + pad + button,
@@ -1029,6 +1051,13 @@ pub fn layout(selection: RectI, scale: f32, monitor: RectI) -> Layout {
             right: x + button,
             bottom: row + button,
         };
+        x += button + gap;
+        cancel = RECT {
+            left: x,
+            top: row,
+            right: x + button,
+            bottom: row + button,
+        };
     }
 
     Layout {
@@ -1037,6 +1066,7 @@ pub fn layout(selection: RectI, scale: f32, monitor: RectI) -> Layout {
         colors,
         upload,
         confirm,
+        cancel,
         collapsed,
     }
 }
@@ -1046,6 +1076,7 @@ pub enum ToolbarHit {
     Color(u32),
     Upload,
     Confirm,
+    Cancel,
 }
 
 pub fn hit_test(layout: &Layout, x: i32, y: i32) -> Option<ToolbarHit> {
@@ -1066,6 +1097,9 @@ pub fn hit_test(layout: &Layout, x: i32, y: i32) -> Option<ToolbarHit> {
     if inside(&layout.confirm) {
         return Some(ToolbarHit::Confirm);
     }
+    if inside(&layout.cancel) {
+        return Some(ToolbarHit::Cancel);
+    }
     None
 }
 
@@ -1075,7 +1109,7 @@ pub fn pointer_over(layout: &Layout, x: i32, y: i32) -> bool {
     inside(&layout.bar)
 }
 
-/// Toolbar item under the pointer: 0..4 tools, 5..9 colours, 10 upload, 11 confirm.
+/// Toolbar item under the pointer: 5 tools, then colours, upload, confirm, cancel.
 pub fn item_at(layout: &Layout, x: i32, y: i32) -> Option<usize> {
     let inside = |r: &RECT| x >= r.left && x < r.right && y >= r.top && y < r.bottom;
     for (i, (_, rect)) in layout.tools.iter().enumerate() {
@@ -1093,6 +1127,9 @@ pub fn item_at(layout: &Layout, x: i32, y: i32) -> Option<usize> {
     }
     if inside(&layout.confirm) {
         return Some(CONFIRM_ITEM);
+    }
+    if inside(&layout.cancel) {
+        return Some(CANCEL_ITEM);
     }
     None
 }
@@ -1115,8 +1152,9 @@ pub fn draw_toolbar(
     layout: &Layout,
     tool: Tool,
     color: u32,
-    hover: &[f32; 12],
+    hover: &[f32; ITEM_COUNT],
     icon: &gdi::Text,
+    arrow_icon: &gdi::Text,
 ) {
     let p = crate::panel::palette().bar();
     let bar = p.bg.to_gdi();
@@ -1165,7 +1203,12 @@ pub fn draw_toolbar(
         }
         if let Some(glyph) = crate::icons::glyph(name(*slot)) {
             let text = glyph.to_string();
-            let (w, hgt) = icon.measure(dc, &text);
+            let font = if *slot == Tool::Arrow {
+                arrow_icon
+            } else {
+                icon
+            };
+            let (w, hgt) = font.measure(dc, &text);
             let x = rect.left + ((rect.right - rect.left) - w) / 2;
             let y = rect.top + ((rect.bottom - rect.top) - hgt) / 2;
             let ink = if active {
@@ -1173,7 +1216,7 @@ pub fn draw_toolbar(
             } else {
                 mix(icon_dim, icon_ink, h)
             };
-            icon.draw(
+            font.draw(
                 dc,
                 &text,
                 RECT {
@@ -1210,6 +1253,16 @@ pub fn draw_toolbar(
                 bottom: rect.bottom + 3,
             };
             surface.fill_round_aa(ring, selected_ring, (ring.right - ring.left) as f32 / 2.0);
+        }
+        if swatch == 0x00_00_00_00 {
+            // A subtle outline keeps the black swatch visible on the dark bar.
+            let outline = RECT {
+                left: rect.left - 1,
+                top: rect.top - 1,
+                right: rect.right + 1,
+                bottom: rect.bottom + 1,
+            };
+            surface.fill_round_aa(outline, p.faint.to_gdi(), (cycle + 2.0) / 2.0);
         }
         surface.fill_round_aa(*rect, swatch, cycle / 2.0);
     }
@@ -1254,6 +1307,31 @@ pub fn draw_toolbar(
         let x = layout.confirm.left + ((layout.confirm.right - layout.confirm.left) - w) / 2;
         let y = layout.confirm.top + ((layout.confirm.bottom - layout.confirm.top) - h) / 2;
         let ink = mix(confirm_icon, confirm_icon_hover, confirm_hover);
+        icon.draw(
+            dc,
+            &text,
+            RECT {
+                left: x,
+                top: y,
+                right: x + w,
+                bottom: y + h,
+            },
+            ink,
+            false,
+        );
+    }
+
+    let cancel_hover = hover[CANCEL_ITEM];
+    if cancel_hover > 0.01 {
+        let r = (layout.cancel.right - layout.cancel.left) as f32 / 2.0;
+        surface.fill_round_aa(layout.cancel, mix(bar, hover_bg, cancel_hover), r);
+    }
+    if let Some(glyph) = crate::icons::glyph("x") {
+        let text = glyph.to_string();
+        let (w, h) = icon.measure(dc, &text);
+        let x = layout.cancel.left + ((layout.cancel.right - layout.cancel.left) - w) / 2;
+        let y = layout.cancel.top + ((layout.cancel.bottom - layout.cancel.top) - h) / 2;
+        let ink = mix(icon_dim, icon_ink, cancel_hover);
         icon.draw(
             dc,
             &text,
@@ -1315,6 +1393,34 @@ mod tests {
         box_horizontal(&src, &mut dst, 5, 1, 1, 3);
         let reds: Vec<u8> = dst.chunks_exact(4).map(|p| p[2]).collect();
         assert_eq!(reds, vec![0, 85, 85, 85, 0]);
+    }
+
+    #[test]
+    fn toolbar_items_map_to_hit_regions() {
+        let monitor = RectI::new(0, 0, 1920, 1080);
+        let selection = RectI::new(400, 300, 600, 400);
+        let l = layout(selection, 1.0, monitor);
+        let center = |r: RECT| ((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+
+        let (x, y) = center(l.upload);
+        assert_eq!(item_at(&l, x, y), Some(UPLOAD_ITEM));
+        assert!(matches!(hit_test(&l, x, y), Some(ToolbarHit::Upload)));
+
+        let (x, y) = center(l.confirm);
+        assert_eq!(item_at(&l, x, y), Some(CONFIRM_ITEM));
+        assert!(matches!(hit_test(&l, x, y), Some(ToolbarHit::Confirm)));
+
+        let (x, y) = center(l.cancel);
+        assert_eq!(item_at(&l, x, y), Some(CANCEL_ITEM));
+        assert!(matches!(hit_test(&l, x, y), Some(ToolbarHit::Cancel)));
+
+        let (x, y) = center(l.colors[PALETTE.len() - 1]);
+        assert_eq!(item_at(&l, x, y), Some(5 + PALETTE.len() - 1));
+        assert!(matches!(
+            hit_test(&l, x, y),
+            Some(ToolbarHit::Color(c)) if c == PALETTE[PALETTE.len() - 1]
+        ));
+        assert_eq!(PALETTE[PALETTE.len() - 1], 0x00_00_00_00);
     }
 
     #[test]
