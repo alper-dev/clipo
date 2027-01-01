@@ -38,6 +38,9 @@ and this project follows [Semantic Versioning](https://semver.org).
   when auto retention is off.
 - **Quick editor hover labels.** Tool labels now disappear when the pointer
   leaves the toolbar, and ampersands render literally in overlay text.
+- **Smoother panel hover animations.** Recent menu and select menu highlights
+  now ease smoothly with matching text color transitions, and reopening a
+  recent menu starts with a clean hover state.
 
 ## [0.6.0] - 2026-12-28
 

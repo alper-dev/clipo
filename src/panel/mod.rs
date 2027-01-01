@@ -990,10 +990,10 @@ fn draw_select_menu(ui: &mut Ui<'_, Hit>, root: Rect, select: Select, anchor: Re
             .get(index)
             .copied()
             .unwrap_or(Hit::SelectPanel);
-        let (hovered, t) = ui.interact_at(hit, "select.option", index as u32, row);
-        if t > 0.01 || hovered {
+        let (_, t) = ui.interact_at(hit, "select.option", index as u32, row);
+        if t > 0.001 {
             ui.r
-                .fill_round(row, 7.0, ui.p.surface.mix(ui.p.surface_hover, t.max(0.6)));
+                .fill_round(row, 7.0, ui.p.surface.mix(ui.p.surface_hover, t));
         }
         let selected = index == options.selected;
         let text_font = if selected {
@@ -1003,10 +1003,8 @@ fn draw_select_menu(ui: &mut Ui<'_, Hit>, root: Rect, select: Select, anchor: Re
         };
         let color = if selected {
             ui.p.text
-        } else if hovered {
-            ui.p.text_muted.mix(ui.p.text, 0.35 + t * 0.65)
         } else {
-            ui.p.text_muted
+            ui.p.text_muted.mix(ui.p.text, 0.35 + t * 0.65)
         };
         let text_left = if language_menu {
             let flag = Rect::new(
@@ -1113,18 +1111,16 @@ fn draw_recent_menu(ui: &mut Ui<'_, Hit>, root: Rect, menu: CtxMenu) {
             card.width() - 8.0,
             opt_h,
         );
-        let (hovered, t) = ui.interact_at(hits[index], "ctx.option", index as u32, row);
-        if t > 0.01 || hovered {
+        let (_, t) = ui.interact_at(hits[index], "ctx.option", index as u32, row);
+        if t > 0.001 {
             ui.r
-                .fill_round(row, 7.0, ui.p.surface.mix(ui.p.surface_hover, t.max(0.6)));
+                .fill_round(row, 7.0, ui.p.surface.mix(ui.p.surface_hover, t));
         }
         let is_delete = matches!(hits[index], Hit::CtxDelete(_));
         let color = if is_delete {
             ui.p.danger
-        } else if hovered {
-            ui.p.text
         } else {
-            ui.p.text_muted.mix(ui.p.text, 0.45)
+            ui.p.text_muted.mix(ui.p.text, 0.45 + t * 0.55)
         };
         let icon_name = match hits[index] {
             Hit::CtxOpen(_) => "external-link",
@@ -1207,6 +1203,7 @@ impl Panel {
             self.hex_edit = None;
             self.client_edit = None;
             self.open_select = Some(select);
+            self.anims.forget("select.option");
             return None;
         }
         match hit {
@@ -3839,6 +3836,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                             y: pos.1,
                         });
                         panel.open_select = None;
+                        panel.anims.forget("ctx.option");
                         true
                     } else {
                         let changed = panel.ctx_menu.is_some() || panel.open_select.is_some();

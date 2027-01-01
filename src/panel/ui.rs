@@ -17,6 +17,15 @@ pub fn ease_out(t: f32) -> f32 {
     1.0 - (1.0 - t).powi(3)
 }
 
+pub fn ease_in_out(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Hover transitions run for a fixed time so they start and finish smoothly
+/// instead of snapping on the first frame and trailing off slowly.
+const HOVER_SECONDS: f32 = 0.12;
+
 pub struct Anims {
     /// Keyed by a type name and a slot, so several rows of the same kind (the
     /// recent tiles) each keep their own hover value instead of sharing one.
@@ -40,15 +49,23 @@ impl Anims {
         entry.0
     }
 
+    /// Forget every animation for one owner (for example a closed menu).
+    pub fn forget(&mut self, id: &'static str) {
+        self.items.retain(|(_, name), _| *name != id);
+    }
+
     /// Advance every animation. Returns true while anything is still moving.
     pub fn step(&mut self, dt: f32) -> bool {
-        let speed = (dt * 18.0).clamp(0.0, 1.0);
+        let step = (dt / HOVER_SECONDS).clamp(0.0, 1.0);
         let mut moving = false;
         for (value, goal) in self.items.values_mut() {
             let delta = *goal - *value;
-            if delta.abs() > 0.0015 {
-                *value += delta * speed;
-                moving = true;
+            if delta > 0.0001 {
+                *value = (*value + step).min(*goal);
+                moving |= (*goal - *value).abs() > 0.0001;
+            } else if delta < -0.0001 {
+                *value = (*value - step).max(*goal);
+                moving |= (*goal - *value).abs() > 0.0001;
             } else {
                 *value = *goal;
             }
@@ -92,7 +109,7 @@ impl<H: Copy + Eq> Ui<'_, H> {
         let current = self
             .anims
             .goal_slot(slot, key, if hovered { 1.0 } else { 0.0 });
-        (hovered, ease_out(current))
+        (hovered, ease_in_out(current))
     }
 
     /// A bar slider, 0..=100. The whole rect is grabbable, which is why
@@ -351,7 +368,7 @@ impl<H: Copy + Eq> Ui<'_, H> {
         }
 
         let progress = self.anims.goal(value_key, if on { 1.0 } else { 0.0 });
-        let knob_x = track.left + 3.0 + 16.0 * ease_out(progress);
+        let knob_x = track.left + 3.0 + 16.0 * ease_in_out(progress);
         let knob = Rect::new(knob_x, track.top + 3.0, 16.0, 16.0);
         let knob_color = if on { self.p.on_accent } else { self.p.text_muted };
         self.r.fill_round(knob, 8.0, knob_color);
@@ -401,5 +418,26 @@ impl<H: Copy + Eq> Ui<'_, H> {
         }
         let color = self.p.text_muted.mix(self.p.text, t);
         self.r.icon(icon, rect, 16.0, color);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hover_transition_is_smooth_and_bounded() {
+        let mut anims = Anims::new();
+        assert_eq!(anims.goal_slot(0, "ctx.option", 0.0), 0.0);
+        assert_eq!(anims.goal_slot(0, "ctx.option", 1.0), 0.0);
+        let mut elapsed = 0.0;
+        while anims.step(0.015) {
+            elapsed += 0.015;
+            assert!(elapsed < 0.5);
+        }
+        assert!(elapsed <= HOVER_SECONDS);
+        assert_eq!(anims.goal_slot(0, "ctx.option", 1.0), 1.0);
+        anims.forget("ctx.option");
+        assert_eq!(anims.goal_slot(0, "ctx.option", 0.25), 0.25);
     }
 }
