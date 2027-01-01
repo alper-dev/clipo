@@ -19,6 +19,9 @@ and this project follows [Semantic Versioning](https://semver.org).
   keeps the saved Start with Windows choice.
 - **Toast contrast.** Notifications are a little more opaque so text stays
   readable over bright windows while keeping the translucent look.
+- **Rust and dependency refresh.** Updated the Rust toolchain to 1.101.0 and
+  refreshed locked dependencies (including `serde_json` 1.0.158, `flate2`
+  1.2.0, and `cc` 1.16.0).
 
 ### Fixed
 
